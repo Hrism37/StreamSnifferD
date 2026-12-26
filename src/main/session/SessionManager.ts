@@ -6,6 +6,8 @@ import type {
   AttachCdpRequest,
   AttachCdpResult,
   BrowserState,
+  CookieExportResult,
+  CookieImportResult,
 } from '../../shared/api';
 import type { ErrorCode } from '../../shared/errors';
 import { makeError } from '../../shared/errors';
@@ -31,6 +33,14 @@ import { buildKeyInventory } from '../keys/KeyInventory';
 import { KeyManager } from '../keys/KeyManager';
 import { keyFingerprint, parseManualKey } from '../keys/keyFormat';
 import { attachCdpPage } from './CdpClient';
+import {
+  mergeCookies,
+  mergeHostHeaders,
+  parseCookieImport,
+  serializeCookies,
+  toCdpCookieParam,
+  toElectronCookie,
+} from './CookieTransfer';
 import {
   isCdpPortReachable,
   launchExternalBrowser,
@@ -110,6 +120,11 @@ export class SessionManager {
   private externalBrowserChild?: ChildProcess;
   private readonly manualSessions = new Map<string, ManualSession>();
   private readonly manualKeys = new Map<string, Buffer>();
+  /** 导入的 Cookie（在下次连接浏览器前暂存，并在下载传输中合并） */
+  private importedCookies: CookieRecord[] = [];
+  private importedHostHeaders: Record<string, Record<string, string>> = {};
+  private importedUserAgent?: string;
+  private importedPageUrl?: string;
 
   constructor(options: SessionManagerOptions) {
     this.options = options;
@@ -175,6 +190,9 @@ export class SessionManager {
         console.warn('[session] 内置浏览器网络调试器断开：', reason);
       },
     });
+    if (this.importedUserAgent) sniffer.updateUserAgent(this.importedUserAgent);
+    if (this.importedPageUrl) sniffer.updatePageUrl(this.importedPageUrl);
+    await this.applyImportedCookies();
     await this.browser.open(url);
   }
 
@@ -240,6 +258,7 @@ export class SessionManager {
       } catch {
         // 保持默认 UA
       }
+      await this.applyImportedCookies();
       return { ok: true, ...(page.url ? { targetUrl: page.url } : {}) };
     } catch (error) {
       this.closeCdp();
@@ -355,6 +374,108 @@ export class SessionManager {
     if (uri === undefined) this.manualKeys.clear();
     else this.manualKeys.delete(uri);
     return { ok: true };
+  }
+
+  /** 导出当前会话 Cookie 为 JSON 文本（附带会话 UA/页面地址/观察头）。 */
+  async exportCookies(): Promise<CookieExportResult> {
+    try {
+      let cookies: CookieRecord[] = [];
+      if (this.browser) {
+        const list = await this.browser.session.cookies.get({});
+        cookies = list.flatMap((cookie) =>
+          cookie.domain
+            ? [
+                {
+                  name: cookie.name,
+                  value: cookie.value,
+                  domain: cookie.domain,
+                  ...(cookie.path ? { path: cookie.path } : {}),
+                  ...(cookie.secure ? { secure: true } : {}),
+                  ...(cookie.httpOnly ? { httpOnly: true } : {}),
+                  ...(typeof cookie.expirationDate === 'number' &&
+                  Number.isFinite(cookie.expirationDate)
+                    ? { expires: Math.floor(cookie.expirationDate) }
+                    : {}),
+                },
+              ]
+            : [],
+        );
+      } else if (this.cdp) {
+        try {
+          cookies = await this.cdp.client.getAllCookies(this.cdp.sessionId);
+        } catch {
+          cookies = [];
+        }
+      }
+      cookies = mergeCookies(cookies, this.importedCookies);
+      const session = this.sessionContext();
+      return {
+        ok: true,
+        count: cookies.length,
+        json: serializeCookies({ cookies, ...(session ? { session } : {}) }),
+      };
+    } catch (error) {
+      return { ok: false, error: errorMessage(error) };
+    }
+  }
+
+  /** 导入 Cookie JSON，写入当前内置浏览器会话或 CDP 会话；未连接时暂存待用。 */
+  async importCookies(json: string): Promise<CookieImportResult> {
+    try {
+      const parsed = parseCookieImport(json);
+      this.importedCookies = mergeCookies(this.importedCookies, parsed.cookies);
+      if (parsed.hostHeaders) {
+        this.importedHostHeaders = mergeHostHeaders(this.importedHostHeaders, parsed.hostHeaders);
+      }
+      if (parsed.userAgent) this.importedUserAgent = parsed.userAgent;
+      if (parsed.pageUrl) this.importedPageUrl = parsed.pageUrl;
+      if (this.sniffer) {
+        if (parsed.userAgent) this.sniffer.updateUserAgent(parsed.userAgent);
+        if (parsed.pageUrl) this.sniffer.updatePageUrl(parsed.pageUrl);
+      }
+      const failed = await this.applyImportedCookies();
+      return {
+        ok: true,
+        imported: parsed.cookies.length - failed,
+        skipped: parsed.skipped + failed,
+      };
+    } catch (error) {
+      return { ok: false, error: errorMessage(error) };
+    }
+  }
+
+  /** 把暂存的 Cookie 写入活动会话；返回写入失败的数量。 */
+  private async applyImportedCookies(): Promise<number> {
+    if (this.importedCookies.length === 0) return 0;
+    let failures = 0;
+    if (this.browser) {
+      for (const cookie of this.importedCookies) {
+        try {
+          await this.browser.session.cookies.set(toElectronCookie(cookie));
+        } catch {
+          failures += 1;
+        }
+      }
+    } else if (this.cdp) {
+      for (const cookie of this.importedCookies) {
+        try {
+          const result = await this.cdp.client.send(
+            'Network.setCookie',
+            toCdpCookieParam(cookie),
+            this.cdp.sessionId,
+          );
+          const ok =
+            result === undefined ||
+            (typeof result === 'object' &&
+              result !== null &&
+              (result as { success?: boolean }).success !== false);
+          if (!ok) failures += 1;
+        } catch {
+          failures += 1;
+        }
+      }
+    }
+    return failures;
   }
 
   /**
@@ -537,7 +658,11 @@ export class SessionManager {
     if (!sniffer) {
       throw makeError('INTERNAL', '当前没有活动会话，请先打开内置浏览器或连接浏览器调试端口。');
     }
-    const session = sniffer.sessionContext();
+    const baseSession = sniffer.sessionContext();
+    const session = {
+      ...baseSession,
+      hostHeaders: mergeHostHeaders(baseSession.hostHeaders, this.importedHostHeaders),
+    };
     const transports: SessionTransport[] = [new ObservedBodyTransport(this.observedBodies)];
 
     if (this.browser && !this.cdp) {
@@ -565,6 +690,7 @@ export class SessionManager {
       } catch {
         cookies = [];
       }
+      cookies = mergeCookies(this.importedCookies, cookies);
       const scope = new HeaderScope({ session, cookies });
       transports.push(
         new NodeTransport({

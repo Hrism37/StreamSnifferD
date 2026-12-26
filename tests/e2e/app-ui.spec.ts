@@ -193,6 +193,22 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({
       timeout: 20_000,
     });
+
+    // Cookie 导出 / 导入（页面提示后通过文件输入导入一份 Cookie JSON）
+    await page.locator('[data-testid="export-cookies"]').click();
+    await expect(page.getByText('已导出', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+      name: 'cookies.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          cookies: [{ name: 'imported', value: '1', domain: '127.0.0.1', path: '/' }],
+        }),
+      ),
+    });
+    await expect(page.getByText('已导入 1 条 Cookie', { exact: false })).toBeVisible({
+      timeout: 15_000,
+    });
   } finally {
     await app.close().catch(() => undefined);
     rmSync(workDir, { recursive: true, force: true });

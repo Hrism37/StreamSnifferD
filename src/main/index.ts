@@ -254,6 +254,11 @@ function registerIpc(
       ...(typeof request.cookie === 'string' && request.cookie.trim() ? { cookie: request.cookie } : {}),
     });
   });
+  ipcMain.handle('sniff:export-cookies', () => sessionManager.exportCookies());
+  ipcMain.handle('sniff:import-cookies', (_event, raw: unknown) => {
+    if (typeof raw !== 'string') return { ok: false, error: 'Cookie 文件内容无效。' };
+    return sessionManager.importCookies(raw);
+  });
 
   ipcMain.on('browser:navigate', (_event, url: unknown) => {
     if (typeof url === 'string') sessionManager.browserNavigate(url);

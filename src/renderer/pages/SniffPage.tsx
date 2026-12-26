@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Copy,
   Download,
@@ -475,6 +475,8 @@ export function SniffPage({
   const [manualOpen, setManualOpen] = useState(false);
   const [manualInitialUrl, setManualInitialUrl] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [cookieBusy, setCookieBusy] = useState(false);
+  const cookieInputRef = useRef<HTMLInputElement>(null);
 
   const source = settings?.browserSource ?? 'embedded';
   const external = source !== 'embedded';
@@ -593,6 +595,54 @@ export function SniffPage({
       .catch((error: unknown) => showToast(`无法清空候选：${errorMessage(error)}`, 'bad'));
   };
 
+  const exportCookies = (): void => {
+    setCookieBusy(true);
+    void window.streamsniffer.sniff
+      .exportCookies()
+      .then((result) => {
+        if (!result.ok || !result.json) {
+          showToast(result.error ?? '导出 Cookie 失败。', 'bad');
+          return;
+        }
+        const blob = new Blob([result.json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `streamsniffer-cookies-${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(
+          result.count
+            ? `已导出 ${result.count} 条 Cookie`
+            : '已导出 Cookie 文件（当前会话没有 Cookie）',
+          result.count ? 'good' : 'info',
+        );
+      })
+      .catch((error: unknown) => showToast(`导出 Cookie 失败：${errorMessage(error)}`, 'bad'))
+      .finally(() => setCookieBusy(false));
+  };
+
+  const importCookies = (file: File): void => {
+    setCookieBusy(true);
+    void file
+      .text()
+      .then((text) => window.streamsniffer.sniff.importCookies(text))
+      .then((result) => {
+        if (result.ok) {
+          showToast(
+            `已导入 ${result.imported ?? 0} 条 Cookie${result.skipped ? `，跳过 ${result.skipped} 条` : ''}`,
+            'good',
+          );
+        } else {
+          showToast(result.error ?? '导入 Cookie 失败。', 'bad');
+        }
+      })
+      .catch((error: unknown) => showToast(`导入 Cookie 失败：${errorMessage(error)}`, 'bad'))
+      .finally(() => setCookieBusy(false));
+  };
+
   return (
     <>
       <div className="page-head">
@@ -656,6 +706,35 @@ export function SniffPage({
           <Trash2 size={15} aria-hidden="true" />
           清空候选
         </Button>
+        <Button
+          variant="ghost"
+          onClick={exportCookies}
+          disabled={cookieBusy}
+          dataTestId="export-cookies"
+          title="导出当前浏览器会话的 Cookie（JSON）"
+        >
+          导出 Cookie
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => cookieInputRef.current?.click()}
+          disabled={cookieBusy}
+          dataTestId="import-cookies"
+          title="导入 Cookie JSON（本应用导出格式 / Cookie 数组 / Playwright storageState）"
+        >
+          导入 Cookie
+        </Button>
+        <input
+          ref={cookieInputRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) importCookies(file);
+          }}
+        />
       </div>
 
       {external ? (

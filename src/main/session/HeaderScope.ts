@@ -1,15 +1,6 @@
-import type { SessionContext } from '../../shared/types';
+import type { CookieRecord, SessionContext } from '../../shared/types';
 
-/** 从浏览器导出的 Cookie（CDP Network.getAllCookies 或手动导入的统一形态）。 */
-export interface CookieRecord {
-  name: string;
-  value: string;
-  domain: string;
-  path?: string;
-  secure?: boolean;
-  httpOnly?: boolean;
-  expires?: number;
-}
+export type { CookieRecord } from '../../shared/types';
 
 export interface HeaderScopeOptions {
   session: SessionContext;

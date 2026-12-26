@@ -4,6 +4,8 @@ import type {
   AttachCdpResult,
   BrowserDiscoveryInfo,
   BrowserState,
+  CookieExportResult,
+  CookieImportResult,
   DiagnosticsApi,
   DiagnosticsSummary,
   KeysApi,
@@ -52,6 +54,10 @@ const sniff: SniffApi = {
     ipcRenderer.invoke('sniff:launch-external', request) as Promise<AttachCdpResult>,
   importManual: (request: ManualImportRequest) =>
     ipcRenderer.invoke('sniff:import-manual', request) as Promise<ManualImportResult>,
+  exportCookies: () =>
+    ipcRenderer.invoke('sniff:export-cookies') as Promise<CookieExportResult>,
+  importCookies: (json: string) =>
+    ipcRenderer.invoke('sniff:import-cookies', json) as Promise<CookieImportResult>,
   onClipboardLink: (listener) => subscribe<string>('sniff:clipboard-link', listener),
 };
 

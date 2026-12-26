@@ -11,6 +11,18 @@ export type SessionSource =
 
 export type TransportKind = 'observed' | 'electron-session' | 'node' | 'cdp-inpage';
 
+/** 从浏览器导出的 Cookie（含手动导入/导出的统一形态）。 */
+export interface CookieRecord {
+  name: string;
+  value: string;
+  domain: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  /** Unix 秒；省略表示会话 Cookie */
+  expires?: number;
+}
+
 /** 会话上下文：一次嗅探/下载所需的所有授权会话信息（不含 Cookie 明文）。 */
 export interface SessionContext {
   source: SessionSource;

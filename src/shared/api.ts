@@ -1,6 +1,7 @@
 import type { AppSettings, AppSettingsPatch } from './settings';
 import type {
   KeySummary,
+  CookieRecord,
   LogEntry,
   ManualImportRequest,
   ManualImportResult,
@@ -50,6 +51,29 @@ export interface LaunchExternalBrowserRequest {
   url?: string;
 }
 
+/** Cookie 导出文件（JSON）；导入也兼容纯数组与 Playwright storageState（仅 cookies）。 */
+export interface CookieExportFile {
+  version: 1;
+  kind: 'streamsniffer-cookies';
+  exportedAt: string;
+  browserName?: string;
+  userAgent?: string;
+  pageUrl?: string;
+  hostHeaders?: Record<string, Record<string, string>>;
+  cookies: CookieRecord[];
+}
+
+export interface CookieExportResult extends OperationResult {
+  /** JSON 文本（成功时始终提供，可能为 0 条 Cookie） */
+  json?: string;
+  count?: number;
+}
+
+export interface CookieImportResult extends OperationResult {
+  imported?: number;
+  skipped?: number;
+}
+
 export interface SniffApi {
   listCandidates(): Promise<MediaCandidate[]>;
   removeCandidate(id: string): Promise<void>;
@@ -64,6 +88,10 @@ export interface SniffApi {
   /** 以调试端口启动 external 浏览器（已运行时直接连接），并在指定地址打开标签页 */
   launchExternalBrowser(request: LaunchExternalBrowserRequest): Promise<AttachCdpResult>;
   importManual(request: ManualImportRequest): Promise<ManualImportResult>;
+  /** 导出当前会话（浏览器/CDP/导入）的 Cookie 为 JSON 文本 */
+  exportCookies(): Promise<CookieExportResult>;
+  /** 导入 Cookie JSON（本应用导出格式 / Cookie 数组 / Playwright storageState） */
+  importCookies(json: string): Promise<CookieImportResult>;
   /** 剪贴板监听到疑似播放列表链接时触发；返回取消订阅函数 */
   onClipboardLink(listener: (url: string) => void): () => void;
 }
