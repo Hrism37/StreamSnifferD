@@ -27,7 +27,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-async function waitForCdp(port: number, timeoutMs = 30_000): Promise<void> {
+async function waitForCdp(port: number, hint: () => string, isDead: () => boolean, timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -36,9 +36,10 @@ async function waitForCdp(port: number, timeoutMs = 30_000): Promise<void> {
     } catch {
       // 还没就绪
     }
+    if (isDead()) throw new Error(`Chromium 已退出，CDP 端点 ${port} 不可用：${hint()}`);
     await sleep(200);
   }
-  throw new Error(`Chromium CDP 端点 ${port} 未就绪`);
+  throw new Error(`Chromium CDP 端点 ${port} 未就绪：${hint()}`);
 }
 
 function childEnv(extra: Record<string, string>): Record<string, string> {
@@ -64,11 +65,14 @@ for (const scenario of ['public', 'base64', 'hex', 'rotation', 'cookie', 'refere
     mkdirSync(userDataDir, { recursive: true });
     const resultPath = join(workDir, 'result.json');
     const port = await freePort();
+    let chromeStderr = '';
     const chrome: ChildProcess = spawn(
       chromium.executablePath(),
       [
         `--remote-debugging-port=${port}`,
         `--user-data-dir=${userDataDir}`,
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-gpu',
@@ -76,12 +80,16 @@ for (const scenario of ['public', 'base64', 'hex', 'rotation', 'cookie', 'refere
         '--mute-audio',
         `${stationUrl}/`,
       ],
-      { stdio: 'ignore' },
+      { stdio: ['ignore', 'ignore', 'pipe'] },
     );
+    chrome.stderr?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString();
+      chromeStderr = (chromeStderr + text).slice(-3000);
+    });
     let stderrTail = '';
     let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
     try {
-      await waitForCdp(port);
+      await waitForCdp(port, () => chromeStderr, () => chrome.exitCode !== null);
       app = await electron.launch({
         args: [driverPath],
         cwd: repoRoot,

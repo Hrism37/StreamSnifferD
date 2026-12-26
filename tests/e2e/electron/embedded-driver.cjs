@@ -87,8 +87,10 @@ async function run() {
   global.__sniffE2E = { manager, scenario };
 
   if (mode === 'cdp') {
+    console.log(`[driver] 附加外部浏览器 CDP 端口 ${cdpPort}（场景 ${scenario}）`);
     const attach = await manager.attachCdp({ port: cdpPort, browser: 'chrome' });
     if (!attach.ok) throw new Error(`attachCdp 失败：${attach.error}`);
+    console.log('[driver] CDP 已附加，开始导航到测试站');
     const active = manager.cdp;
     if (!active) throw new Error('CDP 会话未建立');
     const { client, sessionId } = active;
@@ -122,13 +124,19 @@ async function run() {
     }
     await client.send('Page.navigate', { url: `${station}/player?case=${scenario}` }, sessionId);
   } else {
+    console.log(`[driver] 启动内置浏览器（场景 ${scenario}）`);
     if (scenario === 'cookie') {
       await manager.openEmbeddedBrowser(`${station}/login.html`);
+      console.log('[driver] 内置浏览器登录页已打开');
       await loginInEmbedded(manager);
+      console.log('[driver] 内置浏览器登录成功');
     }
+    console.log(`[driver] 打开播放器 ${station}/player?case=${scenario}`);
     await manager.openEmbeddedBrowser(`${station}/player?case=${scenario}`);
+    console.log('[driver] 播放器页面已加载，等待候选解析');
   }
   const candidate = await waitForCandidate(manager, `/hls/${scenario}/index.m3u8`, 60_000);
+  console.log(`[driver] 候选已解析：${candidate.id} ${candidate.url}`);
   const task = await manager.downloadCandidate(
     candidate.id,
     path.join(workDir, scenario),

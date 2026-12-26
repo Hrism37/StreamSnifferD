@@ -240,6 +240,11 @@ export class EmbeddedBrowser {
     });
     win.contentView.addChildView(view);
     this.layout();
+    // Electron 的 WebContentsView 在首次导航前还没有 renderer 进程，
+    // 此时 debugger.sendCommand() 的 Promise 会一直不返回（Electron 45 实测）。
+    // 先加载一次 about:blank 让 renderer 起来，再附加调试器并启用 Network/Page/Runtime，
+    // 这样随后 loadURL 目标页面时能收到全部网络事件。
+    await wc.loadURL('about:blank');
     await this.attachDebugger(wc);
     return view;
   }
