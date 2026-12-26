@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamSnifferD 测试站 · 登录</title>
+  <style>
+    :root { color-scheme: light dark; --muted: #6b7280; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0 auto; padding: 24px; max-width: 420px; line-height: 1.5; }
+    h1 { font-size: 1.25rem; margin: 0 0 12px; }
+    form { display: grid; gap: 10px; }
+    label { display: grid; gap: 4px; font-size: 0.9rem; }
+    input { font: inherit; padding: 6px 8px; }
+    button { font: inherit; padding: 6px 12px; justify-self: start; }
+    #status { margin-top: 12px; color: var(--muted); white-space: pre-wrap; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← 测试站首页</a></p>
+  <h1>测试站登录</h1>
+  <p>演示账号：<code>demo / demo</code>。登录成功后 cookie case 的密钥与分片可访问。</p>
+  <form id="loginForm">
+    <label>用户名 <input name="username" value="demo" autocomplete="username"></label>
+    <label>密码 <input name="password" type="password" value="demo" autocomplete="current-password"></label>
+    <button type="submit">登录</button>
+  </form>
+  <div id="status"></div>
+  <p><a href="/player?case=cookie">登录后打开 cookie 播放器 →</a></p>
+  <script>
+    const statusEl = document.getElementById('status');
+    document.getElementById('loginForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const body = Object.fromEntries(new FormData(event.target).entries());
+      try {
+        const response = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        });
+        statusEl.textContent = response.ok ? '登录成功，cookie 已设置' : `登录失败：${response.status}`;
+      } catch (error) {
+        statusEl.textContent = `请求失败：${error.message}`;
+      }
+    });
+  </script>
+</body>
+</html>

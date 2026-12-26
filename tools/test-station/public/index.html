@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamSnifferD 测试站</title>
+  <style>
+    :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; --accent: #2563eb; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0 auto; padding: 24px; max-width: 760px; line-height: 1.5; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    p.sub { color: var(--muted); margin: 0 0 20px; }
+    h2 { font-size: 1rem; margin: 24px 0 8px; }
+    ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+    li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+    li a { color: var(--accent); text-decoration: none; font-weight: 500; }
+    li span { color: var(--muted); font-size: 0.85rem; }
+    code { font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <h1>StreamSnifferD 测试站</h1>
+  <p class="sub">本地 127.0.0.1 离线测试用，所有分片由 ffmpeg 生成，仅为开发验证。</p>
+
+  <h2>播放器入口（明文 / 密钥）</h2>
+  <ul>
+    <li><a href="/player?case=plain">plain</a><span>无加密 HLS</span></li>
+    <li><a href="/player?case=public">public</a><span>raw 二进制密钥</span></li>
+    <li><a href="/player?case=base64">base64</a><span>base64 文本密钥</span></li>
+    <li><a href="/player?case=hex">hex</a><span>hex 文本密钥</span></li>
+    <li><a href="/login.html">cookie</a><span>登录后播放（demo / demo）</span></li>
+    <li><a href="/player?case=referer">referer</a><span>需要 /player 来源</span></li>
+  </ul>
+
+  <h2>协议与异常</h2>
+  <ul>
+    <li><a href="/player?case=rotation">rotation</a><span>密钥轮换 2 组</span></li>
+    <li><a href="/player?case=iv">iv</a><span>显式 IV</span></li>
+    <li><a href="/player?case=fmp4">fmp4</a><span>fMP4 明文（ffmpeg 6.1 不支持加密 fMP4）</span></li>
+    <li><a href="/player?case=byrange">byrange</a><span>EXT-X-BYTERANGE</span></li>
+    <li><a href="/player?case=master">master</a><span>主播放列表（音频/字幕/两档码率）</span></li>
+    <li><a href="/player?case=live">live</a><span>直播（无 ENDLIST，预期被拒绝）</span></li>
+    <li><a href="/player?case=bad-length">bad-length</a><span>15 字节错误密钥</span></li>
+    <li><a href="/player?case=slow">slow</a><span>分片延迟 80ms</span></li>
+    <li><a href="/player?case=flaky">flaky</a><span>seg000 前两次 500/429</span></li>
+    <li><a href="/drm/sample-aes.m3u8">sample-aes.m3u8</a><span>DRM 播放列表（预期拒绝）</span></li>
+    <li><a href="/drm/mpd">mpd</a><span>DASH 播放列表（预期拒绝）</span></li>
+  </ul>
+
+  <h2>接口</h2>
+  <ul>
+    <li><a href="/health">/health</a><span>健康检查</span></li>
+    <li><a href="/__stats">/__stats</a><span>请求统计（测试用）</span></li>
+  </ul>
+  <p class="sub">命令行：<code>node tools/test-station/generate-fixtures.mjs</code> 生成分片；<code>node tools/test-station/server.mjs</code> 启动站点。</p>
+</body>
+</html>

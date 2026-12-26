@@ -29,7 +29,9 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
-      - name: Unit tests
+      - name: Generate test fixtures
+        run: pnpm fixtures
+      - name: Tests (unit + integration)
         run: pnpm test
       - name: Build
         run: pnpm build

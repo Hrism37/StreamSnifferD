@@ -1,4 +1,4 @@
-import type { ErrorCode } from './errors';
+import type { AppErrorShape, ErrorCode } from './errors';
 
 export type SessionSource =
   | 'embedded'
@@ -135,4 +135,53 @@ export interface KeyRecord {
   fingerprint?: string;
   usedSegments: number;
   errorCode?: ErrorCode;
+}
+
+export type UnitStatus = 'pending' | 'downloading' | 'done' | 'failed';
+
+export interface TaskUnitState {
+  id: string;
+  kind: 'init' | 'segment';
+  status: UnitStatus;
+  bytes?: number;
+  attempts?: number;
+  error?: { code: ErrorCode; message: string; detail?: string };
+}
+
+export interface EngineSettings {
+  concurrency: number;
+  retries: number;
+  timeoutMs: number;
+  idleTimeoutMs: number;
+  backoffBaseMs: number;
+  ffmpegPath: string;
+  ffmpegEnabled: boolean;
+}
+
+/** 持久化到任务目录 task.json 的完整任务快照。 */
+export interface DownloadTask {
+  id: string;
+  playlistUrl: string;
+  pageUrl?: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  status: TaskStatus;
+  workDir: string;
+  /** 输出文件绝对路径去掉扩展名 */
+  outputBasePath: string;
+  outputPath?: string;
+  mergedPath?: string;
+  units: TaskUnitState[];
+  playlist: MediaPlaylist;
+  drm: DrmInfo | null;
+  settings: EngineSettings;
+  keys: KeyRecord[];
+  error?: AppErrorShape;
+  warnings: AppErrorShape[];
+  bytesDownloaded: number;
+  totalBytes?: number;
+  totalDurationSec?: number;
+  completedUnits: number;
+  totalUnits: number;
 }

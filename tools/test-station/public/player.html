@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamSnifferD 测试站 · 播放器</title>
+  <style>
+    :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0 auto; padding: 24px; max-width: 840px; line-height: 1.5; }
+    h1 { font-size: 1.25rem; margin: 0 0 4px; }
+    video { width: 100%; background: #000; border-radius: 8px; aspect-ratio: 16 / 9; }
+    #log { font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-height: 80px; margin-top: 12px; }
+    .bar { display: flex; gap: 8px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+    a { color: #2563eb; }
+    button { font: inherit; padding: 4px 12px; }
+    code { font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← 测试站首页</a></p>
+  <h1>测试站播放器</h1>
+  <p>case：<code id="caseName"></code>（使用 hls.js 验证播放列表可被普通浏览器播放器解析）</p>
+  <div class="bar">
+    <button id="reload" type="button">重新加载</button>
+    <span><a href="/login.html">登录页</a>（cookie case 用，demo / demo）</span>
+  </div>
+  <video id="video" controls playsinline muted></video>
+  <div id="log"></div>
+
+  <script src="/hls.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const caseName = params.get('case') || 'plain';
+    document.getElementById('caseName').textContent = caseName;
+    const logEl = document.getElementById('log');
+    const video = document.getElementById('video');
+    const log = (...args) => {
+      logEl.textContent += args.join(' ') + '\n';
+    };
+
+    function load() {
+      logEl.textContent = '';
+      if (window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({
+          xhrSetup: (xhr) => { xhr.withCredentials = true; },
+        });
+        hls.on(window.Hls.Events.ERROR, (_, data) => log('HLS error:', data.type, data.details, data.fatal ? '(fatal)' : ''));
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => log('manifest parsed'));
+        hls.on(window.Hls.Events.FRAG_LOADED, (_, data) => log('frag loaded:', data.frag && data.frag.relurl));
+        hls.loadSource(`/hls/${encodeURIComponent(caseName)}/index.m3u8`);
+        hls.attachMedia(video);
+        window.__hls = hls;
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = `/hls/${encodeURIComponent(caseName)}/index.m3u8`;
+        log('native HLS engine');
+      } else {
+        log('当前浏览器不支持 HLS 播放（仅验证解析接口，不影响下载器测试）');
+      }
+    }
+    document.getElementById('reload').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

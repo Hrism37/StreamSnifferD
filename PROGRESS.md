@@ -8,8 +8,8 @@
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | P0 | 设计文档 + 需求追踪 + 进度看板 | `[x]` 文档完成（用户已确认：风格 A · Material 3 原生、公开仓库；开源协议待完成后选择） |
-| P0b | 创建 GitHub 仓库、脚手架、CI 骨架（gh api 推送） | `[~]` 仓库已建、脚手架文件已写，待依赖安装/验证/首推 |
-| P1 | 测试站 + HLS 解析/AES/下载/解密/合并核心引擎（无 UI）+ 单测/集成测试 | `[ ]` |
+| P0b | 创建 GitHub 仓库、脚手架、CI 骨架（gh api 推送） | `[x]` 完成：本地 lint/typecheck/test/build 通过，首推成功，CI 绿（run 51921250270） |
+| P1 | 测试站 + HLS 解析/AES/下载/解密/合并核心引擎（无 UI）+ 单测/集成测试 | `[x]` 完成：62 测试（7 文件，含 15 个测试站真实 HTTP 集成用例）通过，lint/typecheck 通过，CI 绿 |
 | P2 | 会话嗅探：内置 WebContentsView + CDP 观察 + 会话传输（Observe / Refetch / In-page） | `[ ]` |
 | P3 | Electron 壳 + 完整 UI（嗅探、队列、密钥、诊断、设置）+ 托盘/剪贴板/记录 | `[ ]` |
 | P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[ ]` |
@@ -22,15 +22,29 @@
 - [x] 全量需求追踪矩阵
 - [x] 用户确认：视觉风格 = A · Material 3 原生；仓库 = public（Hrism37/StreamSnifferD）；开源协议待全部完成后选择（暂 `UNLICENSED`）
 
+### P0b 子项
+- [x] 公开仓库 `Hrism37/StreamSnifferD`（`gh api` 创建）
+- [x] 脚手架：package.json / tsconfig(node,web) / Vite / ESLint / Vitest / 最小 Electron 主进程+preload+React 壳 / shared types·errors·constants·api
+- [x] GitHub Actions CI（lint → typecheck → test → build，ubuntu-latest，安装 ffmpeg）
+- [x] 本地轻量验证通过（Node 24 + pnpm 11.28.5；`ELECTRON_SKIP_BINARY_DOWNLOAD=1` 安装；因 `/storage` 不支持符号链接，本地 pnpm 工作副本在 `/root/workspace/streamsnifferd`，源码同步回 DSH 目录）
+- [x] 首次提交并推送 → CI 绿（run 51921250270；修复 pnpm 11 需用 `allowBuilds` 声明脚本许可）
+- 备注：`pnpm-workspace.yaml` 中 `allowBuilds: {electron: true, electron-winstaller: false}`、`verifyDepsBeforeRun: false`。
+
 ### P1 子项
-- [ ] 测试站：ffmpeg 生成 AES-128 HLS；Express 路由覆盖公开/Cookie/Referer/Base64/Hex/轮换/错误长度/DRM 标记/ByteRange/fMP4/独立音轨/字幕/直播
-- [ ] HLS 解析器（Master/Media、EXT-X-KEY、MEDIA-SEQUENCE、BYTERANGE、EXT-X-MAP、轮换、直播识别）
-- [ ] DRM 识别与拒绝
-- [ ] 密钥：观察/重取/页面内桥接/手动；原始/Base64/Hex 校验 16 字节；IV 规则
-- [ ] 分片下载器：1–32 并发、重试、超时、Range 续传、失败分片重试
-- [ ] AES-128-CBC 原生解密（Node crypto）
-- [ ] 合并 .ts / ffmpeg remux .mp4（缺失 ffmpeg 时明确报错与降级）
-- [ ] 单测 + 集成测试（含完整性断言：解密+合并结果与明文参考逐字节一致）
+- [x] 测试站：ffmpeg 生成 AES-128 HLS；Express 路由覆盖公开/Cookie/Referer/Base64/Hex/轮换/错误长度/DRM 标记/ByteRange/fMP4/独立音轨/字幕/直播
+- [x] HLS 解析器（Master/Media、EXT-X-KEY、MEDIA-SEQUENCE、BYTERANGE、EXT-X-MAP、轮换、直播识别）
+- [x] DRM 识别与拒绝
+- [x] 密钥：观察/重取/页面内桥接/手动；原始/Base64/Hex 校验 16 字节；IV 规则
+- [x] 分片下载器：1–32 并发、重试、超时、Range 续传、失败分片重试
+- [x] AES-128-CBC 原生解密（Node crypto）
+- [x] 合并 .ts / ffmpeg remux .mp4（缺失 ffmpeg 时明确报错与降级）
+- [x] 单测 + 集成测试（含完整性断言：解密+合并结果与明文参考逐字节一致）
+
+### P1 完成记录
+- 模块：`src/main/hls/`（解析/属性/DRM）、`src/main/keys/`（KeyManager/keyFormat）、`src/main/session/`（SessionTransport/NodeTransport）、`src/main/download/`（引擎/分片/解密/合并/remux/units）。
+- 测试站：`tools/test-station/`（generate-fixtures 生成 AES-128/明文/轮换/显式 IV/fMP4/ByteRange/主列表/直播/音轨/字幕/DRM 夹具；server 提供公开/Base64/Hex/Cookie/Referer/错误长度/慢速/flaky 路由与 hls.js 播放页）。
+- 验证：`pnpm fixtures && pnpm test`（62 通过）、`pnpm typecheck`、`pnpm lint`；CI 自动生成夹具后跑单测+集成。
+- 下一步：P2 会话嗅探层。
 
 ### P2 子项
 - [ ] 内置会话浏览器窗口（BrowserWindow + WebContentsView，持久 partition）
@@ -70,22 +84,22 @@
 ### 原始需求
 | 编号 | 要点 | 阶段 | 状态 |
 | --- | --- | --- | --- |
-| R1 | 仅处理有权内容；仅 AES-128；不碰 DRM/付费墙/伪造授权；DRM 明确拒绝 | P1 | `[ ]` |
+| R1 | 仅处理有权内容；仅 AES-128；不碰 DRM/付费墙/伪造授权；DRM 明确拒绝 | P1 | `[x]` 引擎明确拒绝 DRM，仅 AES-128 |
 | R2 | 独立桌面应用、类 IDM；托盘、剪贴板、队列、多线程、续传、记录、速度/进度/ETA | P3/P4 | `[ ]` |
 | R3 | 主界面：嗅探、队列、密钥、日志诊断、设置 | P3 | `[ ]` |
 | R4 | 内置 Chromium 会话浏览器（WebContentsView），拦截 .m3u8/.mpd/.ts/.m4s/key/license | P2 | `[ ]` |
 | R5 | 外部 Chromium CDP：监听 Network、读取 Cookie/请求头/响应体 | P2/P4 | `[ ]` |
 | R6 | 可选本地代理抓包：默认关闭、显式授权、本地证书、仅授权流量 | P5 | `[~]` 设计 |
 | R7 | 手动导入：粘贴 m3u8 URL、Cookie、Referer、UA、密钥 | P3 | `[ ]` |
-| R8 | 嗅探解析：Master/Media、EXT-X-KEY（METHOD/URI/IV/KEYFORMAT）、MEDIA-SEQUENCE、BYTERANGE、多码率、音轨、字幕 | P1 | `[ ]` |
-| R9 | 直播/点播识别；直播有限时长录制 | P1/P4 | `[ ]` |
+| R8 | 嗅探解析：Master/Media、EXT-X-KEY（METHOD/URI/IV/KEYFORMAT）、MEDIA-SEQUENCE、BYTERANGE、多码率、音轨、字幕 | P1 | `[x]` 解析器完成 |
+| R9 | 直播/点播识别；直播有限时长录制 | P1/P4 | `[~]` 识别并拒绝直播下载；限时录制留 P4 |
 | R10 | 密钥自动使用当前会话请求（Cookie/Referer/UA/Origin/自定义头） | P2 | `[ ]` |
-| R11 | 密钥返回：16B 原始二进制 / Base64 / Hex；手动输入 Base64/Hex/本地文件并严格校验 16B | P1 | `[ ]` |
-| R12 | IV：优先 EXT-X-KEY，否则按媒体序列号（128-bit 大端） | P1 | `[ ]` |
-| R13 | 密钥轮换：不同分片不同 KEY URI/IV 分别处理 | P1 | `[ ]` |
-| R14 | 密钥失败诊断：403/401/CORS/格式/长度/DRM | P1/P3 | `[ ]` |
-| R15 | 分片队列、并发、重试、超时、断点续传、失败重试 | P1 | `[ ]` |
-| R16 | AES-128-CBC 原生加密库解密，不依赖 Web Crypto | P1 | `[ ]` |
+| R11 | 密钥返回：16B 原始二进制 / Base64 / Hex；手动输入 Base64/Hex/本地文件并严格校验 16B | P1 | `[x]` 格式校验与手动密钥 API 完成（UI 输入在 P3） |
+| R12 | IV：优先 EXT-X-KEY，否则按媒体序列号（128-bit 大端） | P1 | `[x]` |
+| R13 | 密钥轮换：不同分片不同 KEY URI/IV 分别处理 | P1 | `[x]` 集成测试覆盖 |
+| R14 | 密钥失败诊断：403/401/CORS/格式/长度/DRM | P1/P3 | `[~]` KeyManager 错误码完成；UI 展示在 P3 |
+| R15 | 分片队列、并发、重试、超时、断点续传、失败重试 | P1 | `[x]` |
+| R16 | AES-128-CBC 原生加密库解密，不依赖 Web Crypto | P1 | `[x]` Node crypto |
 | R17 | 合并 .ts 或 remux .mp4（本地 ffmpeg 或内置封装库） | P1 | `[ ]` |
 | R18 | 导出：文件名、进度、速度、剩余时间、错误日志 | P3 | `[ ]` |
 | R19 | UI 嗅探面板：加密类型、密钥状态、分片数、预计大小；清晰度/音轨/字幕；手动粘贴/填密钥；复制调试信息；打开文件夹/下载记录 | P3/P4 | `[ ]` |
