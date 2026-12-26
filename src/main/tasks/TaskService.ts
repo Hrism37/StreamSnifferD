@@ -27,7 +27,12 @@ import type { Logger } from '../diagnostics/Logger';
 
 /** TaskService 所需的最小会话能力；SessionManager 天然满足。 */
 export interface DownloadSessionProvider {
-  prepareDownload(candidateId: string, variantIndex?: number): Promise<PreparedDownload>;
+  prepareDownload(
+    candidateId: string,
+    variantIndex?: number,
+    audioIndex?: number,
+    subtitleIndex?: number,
+  ): Promise<PreparedDownload>;
   createEngineForDownload(
     candidate: MediaCandidate,
     settings?: Partial<EngineSettings>,
@@ -109,6 +114,7 @@ function toEngineSettings(settings: DownloadSettings): EngineSettings {
     backoffBaseMs: settings.backoffBaseMs,
     ffmpegPath: settings.ffmpegPath,
     ffmpegEnabled: settings.ffmpegEnabled,
+    liveMaxDurationSec: settings.liveMaxDurationSec,
   });
 }
 
@@ -193,7 +199,12 @@ export class TaskService {
   async startDownload(request: StartDownloadRequest): Promise<StartDownloadResult> {
     let prepared: PreparedDownload;
     try {
-      prepared = await this.options.sessionManager.prepareDownload(request.candidateId, request.variantIndex);
+      prepared = await this.options.sessionManager.prepareDownload(
+        request.candidateId,
+        request.variantIndex,
+        request.audioIndex,
+        request.subtitleIndex,
+      );
     } catch (error) {
       const message = describeError(error);
       this.options.logger?.warn('tasks', `准备下载失败：${message}`);
@@ -226,6 +237,9 @@ export class TaskService {
       outputBasePath: join(outputDir, title),
       units: [],
       playlist: prepared.media,
+      ...(prepared.extraTracks && prepared.extraTracks.length > 0
+        ? { extraTracks: prepared.extraTracks }
+        : {}),
       drm: prepared.media.drm,
       settings: engineSettings,
       keys: [],
@@ -415,6 +429,9 @@ export class TaskService {
         taskId,
         settings: engineSettings,
         ...(prepared.pageUrl !== undefined ? { pageUrl: prepared.pageUrl } : {}),
+        ...(prepared.extraTracks && prepared.extraTracks.length > 0
+          ? { extraTracks: prepared.extraTracks }
+          : {}),
       };
       const finalTask = await engine.startTask(input);
       this.handleFinal(entry, finalTask);

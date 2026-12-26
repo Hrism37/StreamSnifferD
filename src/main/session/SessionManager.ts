@@ -15,6 +15,7 @@ import { makeError } from '../../shared/errors';
 import type {
   DownloadTask,
   EngineSettings,
+  ExtraTrack,
   KeySummary,
   ManualImportRequest,
   ManualImportResult,
@@ -24,6 +25,7 @@ import type {
   MediaPlaylist,
   OperationResult,
   ParsedPlaylist,
+  Rendition,
   SessionContext,
   SessionSource,
 } from '../../shared/types';
@@ -92,6 +94,8 @@ export interface PreparedDownload {
   playlistUrl: string;
   title: string;
   pageUrl?: string;
+  /** 从主播放列表选出的独立音轨 / 字幕轨 */
+  extraTracks?: ExtraTrack[];
 }
 
 const EMPTY_BROWSER_STATE: BrowserState = {
@@ -543,7 +547,12 @@ export class SessionManager {
   }
 
   /** 解析并选出要下载的媒体播放列表（master 会补拉选中的 variant）。 */
-  async prepareDownload(candidateId: string, variantIndex?: number): Promise<PreparedDownload> {
+  async prepareDownload(
+    candidateId: string,
+    variantIndex?: number,
+    audioIndex?: number,
+    subtitleIndex?: number,
+  ): Promise<PreparedDownload> {
     const candidate = this.library.get(candidateId);
     if (!candidate) throw makeError('INTERNAL', `候选不存在：${candidateId}`);
     if (candidate.status !== 'parsed') {
@@ -557,6 +566,7 @@ export class SessionManager {
     const transport = await this.transportForCandidate(candidate);
     let media: MediaPlaylist;
     let playlistUrl = candidate.url;
+    const extraTracks: ExtraTrack[] = [];
     if (playlist.kind === 'master') {
       const variants = [...playlist.variants].sort(
         (a, b) => (b.bandwidth ?? 0) - (a.bandwidth ?? 0),
@@ -571,7 +581,40 @@ export class SessionManager {
       if (parsed.drm) throw makeError('DRM_DETECTED', parsed.drm.message, { retryable: false });
       media = parsed;
       playlistUrl = variant.uri;
+
+      const pick = async (
+        renditions: Rendition[],
+        index: number | undefined,
+        kind: ExtraTrack['kind'],
+        group: string | undefined,
+        label: string,
+      ): Promise<void> => {
+        if (index === undefined) return;
+        const rendition = renditions[index];
+        if (!rendition) throw makeError('PLAYLIST_UNSUPPORTED', `选中的${label}不存在。`);
+        if (!rendition.uri) {
+          throw makeError('PLAYLIST_UNSUPPORTED', `选中的${label}没有独立地址，无法单独下载。`);
+        }
+        if (group && rendition.groupId !== group) {
+          throw makeError('PLAYLIST_UNSUPPORTED', `选中的${label}与所选清晰度的轨道组不匹配。`);
+        }
+        const fetchedTrack = await fetchPlaylistText({ url: rendition.uri, transport });
+        const parsedTrack = parsePlaylist(fetchedTrack.text, fetchedTrack.baseUrl);
+        if (parsedTrack.kind !== 'media') {
+          throw makeError('PLAYLIST_UNSUPPORTED', `选中的${label}不是媒体播放列表。`);
+        }
+        if (parsedTrack.drm) throw makeError('DRM_DETECTED', parsedTrack.drm.message, { retryable: false });
+        if (!parsedTrack.endList) {
+          throw makeError('PLAYLIST_UNSUPPORTED', `暂不支持下载直播流的独立${label}。`, { retryable: false });
+        }
+        extraTracks.push({ kind, playlist: parsedTrack });
+      };
+      await pick(playlist.audioRenditions, audioIndex, 'audio', variant.audio, '音轨');
+      await pick(playlist.subtitleRenditions, subtitleIndex, 'subtitle', variant.subtitles, '字幕');
     } else {
+      if (audioIndex !== undefined || subtitleIndex !== undefined) {
+        throw makeError('PLAYLIST_UNSUPPORTED', '仅主播放列表支持选择音轨或字幕。', { retryable: false });
+      }
       if (playlist.drm) throw makeError('DRM_DETECTED', playlist.drm.message, { retryable: false });
       media = playlist;
     }
@@ -581,6 +624,7 @@ export class SessionManager {
       playlistUrl,
       title: deriveTitle(playlistUrl, candidate.session.pageUrl),
       ...(candidate.session.pageUrl ? { pageUrl: candidate.session.pageUrl } : {}),
+      ...(extraTracks.length > 0 ? { extraTracks } : {}),
     };
   }
 

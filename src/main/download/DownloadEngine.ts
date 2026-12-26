@@ -12,13 +12,15 @@ import { isAppError, makeError, type AppError, type AppErrorShape } from '../../
 import type {
   DownloadTask,
   EngineSettings,
+  ExtraTrack,
   MediaPlaylist,
   TaskUnitState,
 } from '../../shared/types';
 import type { KeyManager } from '../keys/KeyManager';
-import type { SessionTransport } from '../session/SessionTransport';
+import { readResponseBuffer, type SessionTransport } from '../session/SessionTransport';
+import { parsePlaylist } from '../hls/HlsParser';
 import { mergeFiles } from './merge';
-import { remuxToMp4, checkFfmpeg } from './remux';
+import { remuxToMp4, checkFfmpeg, type RemuxExtraInput } from './remux';
 import { abortableSleep, downloadSegmentUnit } from './SegmentDownloader';
 import { buildDownloadUnits, isFmp4Units, type DownloadUnit } from './units';
 
@@ -37,6 +39,8 @@ export interface DownloadEngineDeps {
 export interface StartTaskInput {
   playlistUrl: string;
   media: MediaPlaylist;
+  /** 可选：主播放列表中选出的独立音轨 / 字幕轨（仅支持已结束点播列表） */
+  extraTracks?: ExtraTrack[];
   workDir: string;
   /** 最终输出路径（绝对路径，不含扩展名） */
   outputBasePath: string;
@@ -65,6 +69,8 @@ export function defaultEngineSettings(partial?: Partial<EngineSettings>): Engine
     backoffBaseMs: nonNegativeOr(partial?.backoffBaseMs, 500),
     ffmpegPath: partial?.ffmpegPath?.trim() || 'ffmpeg',
     ffmpegEnabled: partial?.ffmpegEnabled ?? true,
+    liveMaxDurationSec: positiveOr(partial?.liveMaxDurationSec, 1800),
+    livePollIntervalMs: positiveOr(partial?.livePollIntervalMs, 1000),
   };
 }
 
@@ -196,7 +202,7 @@ export class DownloadEngine {
 
   /** 预检 + 启动。预检失败抛 AppError，且不会发起任何分片下载。 */
   async startTask(input: StartTaskInput): Promise<DownloadTask> {
-    this.preflight(input.media);
+    this.preflight(input.media, input.extraTracks);
     const settings = this.settings(input.settings);
     const keys = await this.resolveKeys(input.media);
     const units = buildDownloadUnits(input.media);
@@ -213,6 +219,7 @@ export class DownloadEngine {
       outputBasePath: input.outputBasePath,
       units: units.map((unit): TaskUnitState => ({ id: unit.id, kind: unit.kind, status: 'pending' })),
       playlist: input.media,
+      ...(input.extraTracks && input.extraTracks.length > 0 ? { extraTracks: input.extraTracks } : {}),
       drm: input.media.drm,
       settings,
       keys: this.keyManager.describe(input.media.segments),
@@ -239,7 +246,8 @@ export class DownloadEngine {
     if (this.active.has(task.id)) {
       throw makeError('INTERNAL', `任务 ${task.id} 正在运行中`);
     }
-    this.preflight(task.playlist);
+    this.preflight(task.playlist, task.extraTracks);
+    task.settings = this.settings(task.settings);
     const keys = await this.resolveKeys(task.playlist);
     const units = buildDownloadUnits(task.playlist);
     const existing = new Map(task.units.map((unit) => [unit.id, unit]));
@@ -279,16 +287,114 @@ export class DownloadEngine {
     return this.active.has(taskId);
   }
 
-  private preflight(media: MediaPlaylist): void {
-    if (media.drm) {
-      throw makeError('DRM_DETECTED', media.drm.message || '该视频使用 DRM 保护，本工具不支持下载。', { retryable: false });
+  private preflight(media: MediaPlaylist, extraTracks?: ExtraTrack[]): void {
+    const check = (playlist: MediaPlaylist): void => {
+      if (playlist.drm) {
+        throw makeError('DRM_DETECTED', playlist.drm.message || '该视频使用 DRM 保护，本工具不支持下载。', { retryable: false });
+      }
+      if (playlist.segments.length === 0) {
+        throw makeError('PLAYLIST_UNSUPPORTED', '播放列表没有可下载的分片。', { retryable: false });
+      }
+    };
+    check(media);
+    for (const extra of extraTracks ?? []) {
+      check(extra.playlist);
+      if (!extra.playlist.endList) {
+        throw makeError('PLAYLIST_UNSUPPORTED', '暂不支持同时录制直播流的独立音轨或字幕轨。', { retryable: false });
+      }
     }
-    if (media.segments.length === 0) {
-      throw makeError('PLAYLIST_UNSUPPORTED', '播放列表没有可下载的分片。', { retryable: false });
+  }
+
+  /** 下载并合并一条独立的音轨 / 字幕轨（不参与任务分片计数）。 */
+  private async downloadExtraTrack(
+    task: DownloadTask,
+    extra: ExtraTrack,
+    controller: AbortController,
+    entry: ActiveEntry,
+  ): Promise<RemuxExtraInput> {
+    const media = extra.playlist;
+    const keys = await this.resolveKeys(media);
+    const units = buildDownloadUnits(media);
+    const trackDir = join(task.workDir, extra.kind);
+    const paths: (string | undefined)[] = new Array<string | undefined>(units.length);
+    let nextIndex = 0;
+    let failure: unknown;
+    const concurrency = Math.max(1, Math.min(task.settings.concurrency, units.length));
+    const worker = async (): Promise<void> => {
+      while (failure === undefined && !entry.reason.value) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const unit = units[index];
+        if (!unit) return;
+        const keyInfo = unit.keyInfo;
+        const key = keyInfo?.uri ? keys.get(keyInfo.uri) : undefined;
+        try {
+          await this.downloadUnitFn({
+            unit,
+            workDir: trackDir,
+            transport: this.transport,
+            ...(key ? { key } : {}),
+            signal: controller.signal,
+            retries: task.settings.retries,
+            timeoutMs: task.settings.timeoutMs,
+            idleTimeoutMs: task.settings.idleTimeoutMs,
+            backoffBaseMs: task.settings.backoffBaseMs,
+            sleep: this.sleep,
+          });
+          paths[index] = join(trackDir, 'segments', unit.fileName);
+        } catch (error) {
+          failure = error;
+          return;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    if (entry.reason.value) {
+      throw makeError('TASK_CANCELED', '任务已中断', { retryable: false });
     }
-    if (!media.endList) {
-      throw makeError('PLAYLIST_UNSUPPORTED', '该播放列表缺少 #EXT-X-ENDLIST（直播/进行中），当前版本仅支持已结束的 VOD。');
+    if (failure !== undefined) throw failure;
+    const plainPaths: string[] = [];
+    for (const path of paths) {
+      if (!path || !(await pathExists(path))) {
+        throw makeError('INTERNAL', `合并失败：${extra.kind === 'audio' ? '音轨' : '字幕'}分片文件缺失`, {
+          detail: path ?? '',
+        });
+      }
+      plainPaths.push(path);
     }
+    const fmp4 = isFmp4Units(units);
+    const ext = fmp4 ? 'mp4' : units[0]?.fileName.endsWith('.vtt') ? 'vtt' : 'ts';
+    const mergedTrackPath = join(task.workDir, `${extra.kind}.${ext}`);
+    await mergeFiles(plainPaths, mergedTrackPath);
+    const format: RemuxExtraInput['format'] = ext === 'vtt' ? 'webvtt' : ext === 'mp4' ? 'mp4' : 'ts';
+    return { kind: extra.kind, path: mergedTrackPath, format };
+  }
+
+  /** 刷新直播播放列表；失败、非媒体列表或 DRM 由调用方按任务失败处理。 */
+  private async refreshLivePlaylist(url: string, signal: AbortSignal): Promise<MediaPlaylist> {
+    let response;
+    try {
+      response = await this.transport.request(url, { signal });
+    } catch (error) {
+      if (isAppError(error) || signal.aborted) throw toAppError(error);
+      throw makeError('PLAYLIST_FETCH_FAILED', '刷新直播播放列表失败。', { detail: url, retryable: true }, error);
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw makeError('PLAYLIST_FETCH_FAILED', `刷新直播播放列表失败（HTTP ${response.status}）。`, {
+        detail: url,
+        httpStatus: response.status,
+        retryable: response.status >= 500 || response.status === 429,
+      });
+    }
+    const text = (await readResponseBuffer(response, 4 * 1024 * 1024)).toString('utf8');
+    const parsed = parsePlaylist(text, response.url || url);
+    if (parsed.kind !== 'media') {
+      throw makeError('PLAYLIST_UNSUPPORTED', '直播刷新返回的不是媒体播放列表。', { retryable: false });
+    }
+    if (parsed.drm) {
+      throw makeError('DRM_DETECTED', parsed.drm.message || '该视频使用 DRM 保护，本工具不支持下载。', { retryable: false });
+    }
+    return parsed;
   }
 
   private async resolveKeys(media: MediaPlaylist): Promise<Map<string, Buffer>> {
@@ -340,8 +446,7 @@ export class DownloadEngine {
       resolveDone,
     };
     this.active.set(task.id, entry);
-    const unitsSorted = [...units].sort((a, b) => a.order - b.order);
-    const stateById = new Map(task.units.map((unit) => [unit.id, unit]));
+    const allUnits: DownloadUnit[] = [...units];
     let saveChain: Promise<void> = Promise.resolve();
     const persist = (): Promise<void> => {
       saveChain = saveChain.then(() => saveTaskFile(task)).catch((error: unknown) => {
@@ -356,18 +461,12 @@ export class DownloadEngine {
     const shapeTaskSnapshot = (): DownloadTask => task;
     void shapeTaskSnapshot;
 
-    const pendingUnits = unitsSorted.filter((unit) => stateById.get(unit.id)?.status !== 'done');
-    let nextIndex = 0;
-    const concurrency = Math.max(1, Math.min(task.settings.concurrency, pendingUnits.length));
-
-    const runOne = async (unit: DownloadUnit): Promise<void> => {
-      const state = stateById.get(unit.id);
-      if (!state) return;
+    const runOne = async (unit: DownloadUnit, keyMap: Map<string, Buffer>, state: TaskUnitState): Promise<void> => {
       state.status = 'downloading';
       state.error = undefined;
       touch();
       const keyInfo = unit.keyInfo;
-      const key = keyInfo?.uri ? keys.get(keyInfo.uri) : undefined;
+      const key = keyInfo?.uri ? keyMap.get(keyInfo.uri) : undefined;
       try {
         const result = await this.downloadUnitFn({
           unit,
@@ -416,23 +515,73 @@ export class DownloadEngine {
       }
     };
 
-    const worker = async (): Promise<void> => {
-      while (true) {
-        if (entry.reason.value) return;
-        const index = nextIndex;
-        nextIndex += 1;
-        const unit = pendingUnits[index];
-        if (!unit) return;
-        try {
-          await runOne(unit);
-        } catch {
-          return;
+    const runBatch = async (batchUnits: DownloadUnit[], keyMap: Map<string, Buffer>): Promise<void> => {
+      const stateById = new Map(task.units.map((unit) => [unit.id, unit]));
+      const pendingUnits = batchUnits.filter((unit) => stateById.get(unit.id)?.status !== 'done');
+      let nextIndex = 0;
+      const concurrency = Math.max(1, Math.min(task.settings.concurrency, pendingUnits.length));
+      const worker = async (): Promise<void> => {
+        while (true) {
+          if (entry.reason.value) return;
+          const index = nextIndex;
+          nextIndex += 1;
+          const unit = pendingUnits[index];
+          if (!unit) return;
+          const state = stateById.get(unit.id);
+          if (!state) return;
+          try {
+            await runOne(unit, keyMap, state);
+          } catch {
+            return;
+          }
         }
-      }
+      };
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
     };
 
     try {
-      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      let batchUnits = units;
+      let batchKeys = keys;
+      const liveStart = this.now();
+      while (true) {
+        await runBatch(batchUnits, batchKeys);
+        if (entry.reason.value) break;
+        if (task.playlist.endList) break;
+        if (this.now() - liveStart >= task.settings.liveMaxDurationSec * 1000) {
+          task.warnings.push({
+            code: 'LIVE_DURATION_LIMIT',
+            message: `已达到直播录制时长上限（${task.settings.liveMaxDurationSec} 秒），已停止录制并保存当前内容。`,
+          });
+          touch();
+          break;
+        }
+        try {
+          await this.sleep(task.settings.livePollIntervalMs, entry.controller.signal);
+        } catch (error) {
+          if (entry.reason.value) break;
+          throw error;
+        }
+        const refreshed = await this.refreshLivePlaylist(task.playlistUrl, entry.controller.signal);
+        const refreshedKeys = await this.resolveKeys(refreshed);
+        const freshUnits = buildDownloadUnits(refreshed);
+        const known = new Set(allUnits.map((unit) => unit.id));
+        const newUnits = freshUnits.filter((unit) => !known.has(unit.id));
+        task.playlist = refreshed;
+        task.totalDurationSec = refreshed.totalDuration;
+        task.drm = refreshed.drm;
+        task.keys = this.keyManager.describe(refreshed.segments);
+        if (newUnits.length > 0) {
+          for (const unit of newUnits) {
+            task.units.push({ id: unit.id, kind: unit.kind, status: 'pending' });
+            allUnits.push(unit);
+          }
+          task.totalUnits = allUnits.length;
+          await persist().catch(() => undefined);
+        }
+        touch();
+        batchUnits = newUnits;
+        batchKeys = refreshedKeys;
+      }
 
       if (entry.reason.value === 'cancel') {
         task.status = 'canceled';
@@ -457,7 +606,7 @@ export class DownloadEngine {
       }
 
       // 全部分片完成 → 合并 → remux
-      const plainPaths = unitsSorted.map((unit) => segmentPathsPlain(task.workDir, unit));
+      const plainPaths = allUnits.map((unit) => segmentPathsPlain(task.workDir, unit));
       for (const path of plainPaths) {
         if (!(await pathExists(path))) {
           throw makeError('INTERNAL', '合并失败：分片文件缺失', { detail: path });
@@ -467,9 +616,14 @@ export class DownloadEngine {
       touch();
       await persist();
 
-      const fmp4 = isFmp4Units(unitsSorted);
+      const fmp4 = isFmp4Units(allUnits);
       const mergedPath = join(task.workDir, fmp4 ? 'merged.mp4' : 'merged.ts');
       await mergeFiles(plainPaths, mergedPath);
+
+      const extraOutputs: RemuxExtraInput[] = [];
+      for (const extra of task.extraTracks ?? []) {
+        extraOutputs.push(await this.downloadExtraTrack(task, extra, controller, entry));
+      }
       await mkdir(dirname(task.outputBasePath), { recursive: true });
 
       const ffmpegOk = task.settings.ffmpegEnabled && (await this.isFfmpegAvailable(task.settings.ffmpegPath));
@@ -479,6 +633,20 @@ export class DownloadEngine {
         await moveFile(mergedPath, finalPath);
         task.mergedPath = undefined;
         task.outputPath = finalPath;
+        if (extraOutputs.length > 0) {
+          const extraPaths: string[] = [];
+          for (const extra of extraOutputs) {
+            const ext = extra.format === 'webvtt' ? 'vtt' : (extra.format ?? 'ts');
+            const extraFinal = await uniqueOutputPath(`${task.outputBasePath}.${extra.kind}`, ext);
+            await moveFile(extra.path, extraFinal);
+            extraPaths.push(extraFinal);
+          }
+          task.warnings.push({
+            code: 'FFMPEG_MISSING',
+            message: '未找到 ffmpeg，独立音轨/字幕已单独保存，未合并进视频文件。',
+            detail: extraPaths.join(', '),
+          });
+        }
         if (!fmp4) {
           task.warnings.push({
             code: 'FFMPEG_MISSING',
@@ -499,6 +667,7 @@ export class DownloadEngine {
         await this.remuxFn(mergedPath, mp4FinalPath, {
           ffmpegPath: task.settings.ffmpegPath,
           signal: controller.signal,
+          ...(extraOutputs.length > 0 ? { extraInputs: extraOutputs } : {}),
         });
         await unlink(mergedPath).catch(() => undefined);
         task.outputPath = mp4FinalPath;

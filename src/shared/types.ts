@@ -78,6 +78,12 @@ export interface MediaPlaylist {
   drm: DrmInfo | null;
 }
 
+/** 独立下载的音轨 / 字幕轨（来自主播放列表的 EXT-X-MEDIA） */
+export interface ExtraTrack {
+  kind: 'audio' | 'subtitle';
+  playlist: MediaPlaylist;
+}
+
 export interface Variant {
   uri: string;
   bandwidth?: number;
@@ -168,6 +174,10 @@ export interface EngineSettings {
   backoffBaseMs: number;
   ffmpegPath: string;
   ffmpegEnabled: boolean;
+  /** 直播（无 ENDLIST）最长录制秒数，达到后停止并保存已下载内容 */
+  liveMaxDurationSec: number;
+  /** 直播轮询播放列表的间隔 */
+  livePollIntervalMs: number;
 }
 
 /** 持久化到任务目录 task.json 的完整任务快照。 */
@@ -186,6 +196,8 @@ export interface DownloadTask {
   mergedPath?: string;
   units: TaskUnitState[];
   playlist: MediaPlaylist;
+  /** 额外下载并合并的音轨 / 字幕轨（可选） */
+  extraTracks?: ExtraTrack[];
   drm: DrmInfo | null;
   settings: EngineSettings;
   keys: KeyRecord[];
@@ -241,6 +253,10 @@ export interface OperationResult {
 export interface StartDownloadRequest {
   candidateId: string;
   variantIndex?: number;
+  /** 主播放列表 audioRenditions 中的序号（省略表示不额外合并音轨） */
+  audioIndex?: number;
+  /** 主播放列表 subtitleRenditions 中的序号（省略表示不合并字幕） */
+  subtitleIndex?: number;
   title?: string;
 }
 

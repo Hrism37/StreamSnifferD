@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadEngine, loadTaskFile } from '../../src/main/download/DownloadEngine';
+import { parsePlaylist } from '../../src/main/hls/HlsParser';
 import { buildDownloadUnits } from '../../src/main/download/units';
 import { segmentPathsFor } from '../../src/main/download/SegmentDownloader';
 import { makeError } from '../../src/shared/errors';
@@ -201,7 +202,7 @@ function makeMedia(
 ): MediaPlaylist {
   const segments: Segment[] = names.map((name, index) => ({
     index,
-    mediaSequence: 10 + index,
+    mediaSequence: index,
     uri: `${baseUrl}${name}`,
     duration: 2,
     ...(options.key ? { key: options.key } : {}),
@@ -209,7 +210,7 @@ function makeMedia(
   return {
     kind: 'media',
     targetDuration: 2,
-    mediaSequence: 10,
+    mediaSequence: 0,
     endList: true,
     segments,
     totalDuration: names.length * 2,
@@ -296,13 +297,74 @@ describe('DownloadEngine', () => {
     expect(transport.log).toHaveLength(0);
   });
 
-  it('rejects live playlists without ENDLIST', async () => {
-    const engine = makeEngine(new FakeTransport({ files: {} }));
-    const media = makeMedia('http://station/', ['a.ts']);
-    media.endList = false;
-    await expect(
-      engine.startTask({ playlistUrl: 'http://station/i.m3u8', media, workDir, outputBasePath: join(workDir, 'o') }),
-    ).rejects.toMatchObject({ code: 'PLAYLIST_UNSUPPORTED' });
+  it('records a live playlist until the duration limit and saves what was downloaded', async () => {
+    const playlistText = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:1,\na.ts\n';
+    const transport = new FakeTransport({
+      files: { 'http://station/a.ts': Buffer.from('LIVE-A'), 'http://station/i.m3u8': Buffer.from(playlistText) },
+    });
+    const engine = makeEngine(transport);
+    const media = parsePlaylist(playlistText, 'http://station/i.m3u8') as MediaPlaylist;
+    const task = await engine.startTask({
+      playlistUrl: 'http://station/i.m3u8',
+      media,
+      workDir,
+      outputBasePath: join(workDir, 'live'),
+      settings: { liveMaxDurationSec: 1, livePollIntervalMs: 50, ffmpegEnabled: false },
+    });
+    expect(task.status).toBe('completed');
+    expect(task.warnings).toContainEqual(expect.objectContaining({ code: 'LIVE_DURATION_LIMIT' }));
+    expect(await readFile(task.outputPath!)).toEqual(Buffer.from('LIVE-A'));
+    expect(transport.log.filter((entry) => entry.url === 'http://station/i.m3u8').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('appends segments discovered by polling a live playlist and stops at ENDLIST', async () => {
+    const base = new FakeTransport({
+      files: {
+        'http://station/a.ts': Buffer.from('A'),
+        'http://station/b.ts': Buffer.from('B'),
+        'http://station/c.ts': Buffer.from('C'),
+      },
+    });
+    let playlistCalls = 0;
+    const playlistTexts = [
+      '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:1,\na.ts\n#EXTINF:1,\nb.ts\n',
+      '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:1,\na.ts\n#EXTINF:1,\nb.ts\n#EXTINF:1,\nc.ts\n#EXT-X-ENDLIST\n',
+    ];
+    const transport: SessionTransport = {
+      kind: 'node',
+      async request(url, options) {
+        if (url === 'http://station/i.m3u8') {
+          const text = playlistTexts[Math.min(playlistCalls, playlistTexts.length - 1)] ?? '';
+          playlistCalls += 1;
+          const body = Buffer.from(text);
+          return {
+            status: 200,
+            headers: new Headers({ 'content-length': String(body.length) }),
+            url,
+            body: (async function* () {
+              yield body;
+            })(),
+          };
+        }
+        return base.request(url, options);
+      },
+    };
+    const engine = makeEngine(transport);
+    const initialText =
+      '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:1,\na.ts\n';
+    const media = parsePlaylist(initialText, 'http://station/i.m3u8') as MediaPlaylist;
+    const task = await engine.startTask({
+      playlistUrl: 'http://station/i.m3u8',
+      media,
+      workDir,
+      outputBasePath: join(workDir, 'live-grow'),
+      settings: { liveMaxDurationSec: 10, livePollIntervalMs: 5, ffmpegEnabled: false },
+    });
+    expect(task.status).toBe('completed');
+    expect(task.warnings).not.toContainEqual(expect.objectContaining({ code: 'LIVE_DURATION_LIMIT' }));
+    expect(task.totalUnits).toBe(3);
+    expect(await readFile(task.outputPath!)).toEqual(Buffer.from('ABC'));
+    expect(playlistCalls).toBe(2);
   });
 
   it('downloads, decrypts and merges AES-128 segments in order without ffmpeg', async () => {
@@ -565,5 +627,113 @@ describe('DownloadEngine', () => {
     expect(task.error?.code).toBe('FFMPEG_FAILED');
     expect(task.outputPath?.endsWith('.ts')).toBe(true);
     expect((await readFile(task.outputPath!)).toString()).toBe('AAAA');
+  });
+
+  it('rejects a live extra track before downloading segments', async () => {
+    const transport = new FakeTransport({ files: {} });
+    const engine = makeEngine(transport);
+    const liveExtra = parsePlaylist(
+      '#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:1,\naudio.ts\n',
+      'http://station/audio.m3u8',
+    ) as MediaPlaylist;
+    await expect(
+      engine.startTask({
+        playlistUrl: 'http://station/i.m3u8',
+        media: makeMedia('http://station/', ['a.ts']),
+        extraTracks: [{ kind: 'audio', playlist: liveExtra }],
+        workDir,
+        outputBasePath: join(workDir, 'out'),
+      }),
+    ).rejects.toMatchObject({ code: 'PLAYLIST_UNSUPPORTED' });
+    expect(transport.log).toHaveLength(0);
+  });
+
+  it('downloads selected audio and subtitle tracks and passes them to remux', async () => {
+    const audioMedia = parsePlaylist(
+      '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2,\naudio.ts\n#EXT-X-ENDLIST\n',
+      'http://station/audio.m3u8',
+    ) as MediaPlaylist;
+    const subtitleMedia = parsePlaylist(
+      '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:4,\nsubs.vtt\n#EXT-X-ENDLIST\n',
+      'http://station/subtitle.m3u8',
+    ) as MediaPlaylist;
+    const transport = new FakeTransport({
+      files: {
+        'http://station/a.ts': Buffer.from('MAIN'),
+        'http://station/audio.ts': Buffer.from('AUDIO'),
+        'http://station/subs.vtt': Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHi\n'),
+      },
+    });
+    let captured: { paths: string[]; extraInputs: unknown; output: string } | undefined;
+    const engine = makeEngine(transport, {
+      settings: {
+        concurrency: 2,
+        retries: 1,
+        backoffBaseMs: 1,
+        timeoutMs: 1000,
+        idleTimeoutMs: 1000,
+        ffmpegEnabled: true,
+      },
+      checkFfmpeg: async () => true,
+      remux: async (input, output, options) => {
+        captured = {
+          paths: [input],
+          extraInputs: options.extraInputs,
+          output,
+        };
+        for (const extra of options.extraInputs ?? []) {
+          captured.paths.push(extra.path);
+        }
+        await writeFile(output, 'REMUXED');
+        return { outputPath: output, bytes: 7, durationMs: 1, args: [] };
+      },
+    });
+    const task = await engine.startTask({
+      playlistUrl: 'http://station/i.m3u8',
+      media: makeMedia('http://station/', ['a.ts']),
+      extraTracks: [
+        { kind: 'audio', playlist: audioMedia },
+        { kind: 'subtitle', playlist: subtitleMedia },
+      ],
+      workDir,
+      outputBasePath: join(workDir, 'final'),
+    });
+    expect(task.status).toBe('completed');
+    expect(task.extraTracks).toHaveLength(2);
+    expect(captured?.extraInputs).toEqual([
+      { kind: 'audio', path: join(workDir, 'audio.ts'), format: 'ts' },
+      { kind: 'subtitle', path: join(workDir, 'subtitle.vtt'), format: 'webvtt' },
+    ]);
+    expect(await readFile(join(workDir, 'audio.ts'))).toEqual(Buffer.from('AUDIO'));
+    expect((await readFile(join(workDir, 'subtitle.vtt'), 'utf8')).startsWith('WEBVTT')).toBe(true);
+    expect(await readFile(task.outputPath!)).toEqual(Buffer.from('REMUXED'));
+    const saved = await loadTaskFile(workDir);
+    expect(saved.extraTracks).toHaveLength(2);
+  });
+
+  it('saves extra tracks next to the output when ffmpeg is unavailable', async () => {
+    const audioMedia = parsePlaylist(
+      '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2,\naudio.ts\n#EXT-X-ENDLIST\n',
+      'http://station/audio.m3u8',
+    ) as MediaPlaylist;
+    const transport = new FakeTransport({
+      files: {
+        'http://station/a.ts': Buffer.from('MAIN'),
+        'http://station/audio.ts': Buffer.from('AUDIO'),
+      },
+    });
+    const engine = makeEngine(transport);
+    const task = await engine.startTask({
+      playlistUrl: 'http://station/i.m3u8',
+      media: makeMedia('http://station/', ['a.ts']),
+      extraTracks: [{ kind: 'audio', playlist: audioMedia }],
+      workDir,
+      outputBasePath: join(workDir, 'noffmpeg'),
+    });
+    expect(task.status).toBe('completed');
+    expect(await readFile(task.outputPath!)).toEqual(Buffer.from('MAIN'));
+    expect(task.outputPath?.endsWith('noffmpeg.ts')).toBe(true);
+    expect(await readFile(join(workDir, 'noffmpeg.audio.ts'))).toEqual(Buffer.from('AUDIO'));
+    expect(task.warnings.some((warning) => warning.detail?.includes('noffmpeg.audio.ts'))).toBe(true);
   });
 });
