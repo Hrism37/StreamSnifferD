@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test } from '@playwright/test';
+import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
@@ -250,6 +250,152 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     await expect(page.getByText('已导入 1 条 Cookie', { exact: false })).toBeVisible({
       timeout: 15_000,
     });
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥后下载完成', async () => {
+  const workDir = mkdtempSync(join(tmpdir(), 'ssd-e2e-appui-manual-'));
+  const userDataDir = join(workDir, 'user-data');
+  const outputDir = join(workDir, 'out');
+  mkdirSync(userDataDir, { recursive: true });
+  mkdirSync(outputDir, { recursive: true });
+  const keyHex = readFileSync(join(fixturesDir, 'keys', 'public.key')).toString('hex');
+  let stderrTail = '';
+  const app = await electron.launch({
+    args: [repoRoot],
+    cwd: repoRoot,
+    env: childEnv({
+      SNIFF_USER_DATA_DIR: userDataDir,
+      SNIFF_E2E_DISABLE_GPU: '1',
+    }),
+  });
+  app.process().stderr?.on('data', (chunk: Buffer) => {
+    const text = chunk.toString();
+    stderrTail = (stderrTail + text).slice(-4000);
+    process.stderr.write(`[app-ui-manual] ${text}`);
+  });
+
+  async function listTasks(page: Page): Promise<
+    Array<{ task: { playlistUrl: string; status: string; error?: { code?: string } | null; outputPath?: string | null; createdAt: number } }>
+  > {
+    return await page.evaluate(async () => {
+      const api = (
+        window as unknown as {
+          streamsniffer: {
+            tasks: { list(): Promise<Array<{ task: Record<string, unknown> }>> };
+          };
+        }
+      ).streamsniffer;
+      return (await api.tasks.list()) as Array<{
+        task: { playlistUrl: string; status: string; error?: { code?: string } | null; outputPath?: string | null; createdAt: number };
+      }>;
+    });
+  }
+
+  async function waitTask(
+    page: Page,
+    urlSuffix: string,
+    expected: string,
+  ): Promise<{ status: string; error?: { code?: string } | null; outputPath?: string | null }> {
+    let last: Awaited<ReturnType<typeof listTasks>> = [];
+    await expect
+      .poll(
+        async () => {
+          last = await listTasks(page);
+          return last.find((entry) => entry.task.playlistUrl.endsWith(urlSuffix) && entry.task.status === expected) !== undefined;
+        },
+        { timeout: 60_000, message: `任务未到 ${expected}，stderr: ${stderrTail}` },
+      )
+      .toBe(true);
+    return last.find((entry) => entry.task.playlistUrl.endsWith(urlSuffix) && entry.task.status === expected)!.task;
+  }
+
+  try {
+    const page = await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('[data-testid="accept-compliance"]')).toBeVisible({ timeout: 30_000 });
+    await page.locator('[data-testid="accept-compliance"]').click();
+    await expect(page.getByRole('heading', { name: '嗅探' })).toBeVisible();
+
+    const updateResult = await page.evaluate(async (dir) => {
+      const api = (
+        window as unknown as {
+          streamsniffer: {
+            settings: { update(patch: unknown): Promise<{ ok: boolean; error?: string }> };
+          };
+        }
+      ).streamsniffer;
+      return await api.settings.update({ downloads: { outputDir: dir, ffmpegEnabled: false } });
+    }, outputDir);
+    expect(updateResult.ok, updateResult.error ?? '').toBe(true);
+
+    // S7：bad-length 密钥 15 字节 → KEY_LENGTH_INVALID
+    await page.locator('[data-testid="manual-import"]').click();
+    await page.locator('#manual-url').fill(`${stationUrl}/hls/bad-length/index.m3u8`);
+    await page.locator('[data-testid="manual-import-submit"]').click();
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({ timeout: 20_000 });
+    const badCard = page
+      .locator('[data-testid="candidate-card"]')
+      .filter({ hasText: '/hls/bad-length/index.m3u8' })
+      .first();
+    await expect(badCard).toBeVisible({ timeout: 15_000 });
+    await badCard.getByRole('button', { name: '下载' }).click();
+    const badTask = await waitTask(page, '/hls/bad-length/index.m3u8', 'failed');
+    expect(badTask.error?.code).toBe('KEY_LENGTH_INVALID');
+
+    // S9：手动导入 cookie 场景（不登录、无 Cookie）→ KEY_AUTH_REQUIRED
+    await page.locator('[data-testid="nav-sniff"]').click();
+    await page.locator('[data-testid="manual-import"]').click();
+    await page.locator('#manual-url').fill(`${stationUrl}/hls/cookie/index.m3u8`);
+    await page.locator('[data-testid="manual-import-submit"]').click();
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({ timeout: 15_000 });
+    const cookieCard = page
+      .locator('[data-testid="candidate-card"]')
+      .filter({ hasText: '/hls/cookie/index.m3u8' })
+      .first();
+    await expect(cookieCard).toBeVisible({ timeout: 15_000 });
+    await cookieCard.getByRole('button', { name: '下载' }).click();
+    const authTask = await waitTask(page, '/hls/cookie/index.m3u8', 'failed');
+    expect(authTask.error?.code).toBe('KEY_AUTH_REQUIRED');
+
+    // 手动填入正确的 AES-128 密钥（通配 `*`）后重新下载 → 完成且明文一致
+    await page.locator('[data-testid="nav-keys"]').click();
+    await page.locator('[data-testid="add-manual-key"]').click();
+    await page.locator('#key-uri').fill('*');
+    await page.locator('#key-value').fill(keyHex);
+    await expect(page.locator('p.field-ok', { hasText: '当前 16 字节' })).toBeVisible();
+    await page.locator('[data-testid="key-save"]').click();
+    await expect(page.getByText('已保存手动密钥', { exact: false })).toBeVisible({ timeout: 15_000 });
+
+    await page.locator('[data-testid="nav-sniff"]').click();
+    const retryCard = page
+      .locator('[data-testid="candidate-card"]')
+      .filter({ hasText: '/hls/cookie/index.m3u8' })
+      .first();
+    await expect(retryCard).toBeVisible({ timeout: 15_000 });
+    await retryCard.getByRole('button', { name: '下载' }).click();
+    await expect
+      .poll(
+        async () => {
+          const tasks = await listTasks(page);
+          const cookieTasks = tasks
+            .filter((entry) => entry.task.playlistUrl.endsWith('/hls/cookie/index.m3u8'))
+            .sort((a, b) => b.task.createdAt - a.task.createdAt);
+          return cookieTasks[0]?.task.status ?? 'none';
+        },
+        { timeout: 60_000, message: `手动密钥下载未完成，stderr: ${stderrTail}` },
+      )
+      .toBe('completed');
+    const tasks = await listTasks(page);
+    const completed = tasks
+      .filter((entry) => entry.task.playlistUrl.endsWith('/hls/cookie/index.m3u8') && entry.task.status === 'completed')
+      .sort((a, b) => b.task.createdAt - a.task.createdAt)[0];
+    const outputPath = completed?.task.outputPath ?? '';
+    expect(outputPath).not.toBe('');
+    expect(readFileSync(outputPath)).toEqual(expectedOutput('cookie', fixturesDir));
   } finally {
     await app.close().catch(() => undefined);
     rmSync(workDir, { recursive: true, force: true });

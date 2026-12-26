@@ -10,7 +10,14 @@ export function decryptFile(data: Buffer, key: Buffer, iv: Buffer): Buffer {
 /** 按场景返回测试站分片解密合并后的参考明文。 */
 export function expectedOutput(scenario: string, fixturesDir: string): Buffer {
   const readFixture = (rel: string): Buffer => readFileSync(join(fixturesDir, rel));
-  if (scenario === 'public' || scenario === 'cookie' || scenario === 'base64' || scenario === 'hex' || scenario === 'referer') {
+  if (
+    scenario === 'public' ||
+    scenario === 'cookie' ||
+    scenario === 'base64' ||
+    scenario === 'hex' ||
+    scenario === 'referer' ||
+    scenario === 'iv'
+  ) {
     return Buffer.concat([readFixture('plain/seg000.ts'), readFixture('plain/seg001.ts')]);
   }
   if (scenario === 'rotation') {

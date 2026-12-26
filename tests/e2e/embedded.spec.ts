@@ -24,7 +24,15 @@ interface DriverResult {
   task?: { status: string; outputPath: string | null; error?: { message?: string } | null };
 }
 
-for (const scenario of ['public', 'cookie', 'rotation'] as const) {
+for (const scenario of [
+  'public',
+  'cookie',
+  'rotation',
+  'iv',
+  'referer',
+  'base64',
+  'hex',
+] as const) {
   test(`内置浏览器 S1'（${scenario}）：嗅探 → 下载 → 解密合并`, async () => {
     const workDir = mkdtempSync(join(tmpdir(), `ssd-e2e-${scenario}-`));
     const userDataDir = join(workDir, 'user-data');
