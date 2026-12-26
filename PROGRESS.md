@@ -10,7 +10,7 @@
 | P0 | 设计文档 + 需求追踪 + 进度看板 | `[x]` 文档完成（用户已确认：风格 A · Material 3 原生、公开仓库；开源协议待完成后选择） |
 | P0b | 创建 GitHub 仓库、脚手架、CI 骨架（gh api 推送） | `[x]` 完成：本地 lint/typecheck/test/build 通过，首推成功，CI 绿（run 51921250270） |
 | P1 | 测试站 + HLS 解析/AES/下载/解密/合并核心引擎（无 UI）+ 单测/集成测试 | `[x]` 完成：62 测试（7 文件，含 15 个测试站真实 HTTP 集成用例）通过，lint/typecheck 通过，CI 绿 |
-| P2 | 会话嗅探：内置 WebContentsView + CDP 观察 + 会话传输（Observe / Refetch / In-page） | `[ ]` |
+| P2 | 会话嗅探：内置 WebContentsView + CDP 观察 + 会话传输（Observe / Refetch / In-page） | `[x]` 完成：13 个单元文件 125 用例 + 9 个 E2E（embedded 3 + CDP 6）通过，CI 绿（run 51932011435） |
 | P3 | Electron 壳 + 完整 UI（嗅探、队列、密钥、诊断、设置）+ 托盘/剪贴板/记录 | `[ ]` |
 | P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[ ]` |
 | P5 | 可选本地代理抓包（默认关闭） | `[~]` 仅设计（非 MVP 实现） |
@@ -47,12 +47,19 @@
 - 下一步：P2 会话嗅探层。
 
 ### P2 子项
-- [ ] 内置会话浏览器窗口（BrowserWindow + WebContentsView，持久 partition）
-- [ ] 统一 CDP 嗅探（webContents.debugger + 外部 CDP 客户端共用事件模型）
-- [ ] 请求分类：m3u8 / mpd / ts / m4s / key / license；去重与源标记
-- [ ] 会话上下文：Cookie jar / 快照 / Referer / UA / Origin / 自定义头（按主机范围回放）
-- [ ] 会话 HTTP 传输层：Electron session / Node http / CDP 页面内 fetch
-- [ ] 密钥观察式捕获（播放器已请求的 key 响应直接复用）
+- [x] 内置会话浏览器窗口（BrowserWindow + WebContentsView，持久 partition）
+- [x] 统一 CDP 嗅探（webContents.debugger + 外部 CDP 客户端共用事件模型）
+- [x] 请求分类：m3u8 / mpd / ts / m4s / key / license；去重与源标记
+- [x] 会话上下文：Cookie jar / 快照 / Referer / UA / Origin / 自定义头（按主机范围回放）
+- [x] 会话 HTTP 传输层：Electron session / Node http / CDP 页面内 fetch
+- [x] 密钥观察式捕获（播放器已请求的 key 响应直接复用）
+
+### P2 完成记录
+- 模块：`src/main/session/`（HeaderScope、NodeTransport cookieProvider、SessionHttp 链、CdpClient、RequestClassifier、MediaLibrary、PlaylistFetcher、SessionSniffer、SessionManager）；`src/main/browser/EmbeddedBrowser.ts`。
+- 测试：`tests/unit/` 13 个文件 125 用例；`tests/e2e/embedded.spec.ts`（public/cookie/rotation）+ `tests/e2e/cdp.spec.ts`（public/base64/hex/rotation/cookie/referer），CI 用 xvfb + Playwright Chromium 运行。
+- 修复记录：Electron WebContentsView 首次导航前 `debugger.sendCommand()` 不返回 → 先加载 `about:blank` 再附加调试器；CI 原始 Chromium 进程需 `--no-sandbox`。
+- 验证：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build` 本地通过；CI run 51932011435 成功。
+- 下一步：P3 Electron 应用外壳与完整 UI。
 
 ### P3 子项
 - [ ] 主窗口 + 浏览器窗口 UI（设计 token、响应式导航、深浅色）
@@ -87,23 +94,23 @@
 | R1 | 仅处理有权内容；仅 AES-128；不碰 DRM/付费墙/伪造授权；DRM 明确拒绝 | P1 | `[x]` 引擎明确拒绝 DRM，仅 AES-128 |
 | R2 | 独立桌面应用、类 IDM；托盘、剪贴板、队列、多线程、续传、记录、速度/进度/ETA | P3/P4 | `[ ]` |
 | R3 | 主界面：嗅探、队列、密钥、日志诊断、设置 | P3 | `[ ]` |
-| R4 | 内置 Chromium 会话浏览器（WebContentsView），拦截 .m3u8/.mpd/.ts/.m4s/key/license | P2 | `[ ]` |
-| R5 | 外部 Chromium CDP：监听 Network、读取 Cookie/请求头/响应体 | P2/P4 | `[ ]` |
+| R4 | 内置 Chromium 会话浏览器（WebContentsView），拦截 .m3u8/.mpd/.ts/.m4s/key/license | P2 | `[x]` embedded E2E 通过（public/cookie/rotation） |
+| R5 | 外部 Chromium CDP：监听 Network、读取 Cookie/请求头/响应体 | P2/P4 | `[x]` P2 路径完成：attachCdp + CDP 6 场景 E2E 通过；浏览器发现/启动 UI 在 P4 |
 | R6 | 可选本地代理抓包：默认关闭、显式授权、本地证书、仅授权流量 | P5 | `[~]` 设计 |
 | R7 | 手动导入：粘贴 m3u8 URL、Cookie、Referer、UA、密钥 | P3 | `[ ]` |
 | R8 | 嗅探解析：Master/Media、EXT-X-KEY（METHOD/URI/IV/KEYFORMAT）、MEDIA-SEQUENCE、BYTERANGE、多码率、音轨、字幕 | P1 | `[x]` 解析器完成 |
 | R9 | 直播/点播识别；直播有限时长录制 | P1/P4 | `[~]` 识别并拒绝直播下载；限时录制留 P4 |
-| R10 | 密钥自动使用当前会话请求（Cookie/Referer/UA/Origin/自定义头） | P2 | `[ ]` |
+| R10 | 密钥自动使用当前会话请求（Cookie/Referer/UA/Origin/自定义头） | P2 | `[x]` HeaderScope 回放 + cookie/referer E2E 通过 |
 | R11 | 密钥返回：16B 原始二进制 / Base64 / Hex；手动输入 Base64/Hex/本地文件并严格校验 16B | P1 | `[x]` 格式校验与手动密钥 API 完成（UI 输入在 P3） |
 | R12 | IV：优先 EXT-X-KEY，否则按媒体序列号（128-bit 大端） | P1 | `[x]` |
 | R13 | 密钥轮换：不同分片不同 KEY URI/IV 分别处理 | P1 | `[x]` 集成测试覆盖 |
 | R14 | 密钥失败诊断：403/401/CORS/格式/长度/DRM | P1/P3 | `[~]` KeyManager 错误码完成；UI 展示在 P3 |
 | R15 | 分片队列、并发、重试、超时、断点续传、失败重试 | P1 | `[x]` |
 | R16 | AES-128-CBC 原生加密库解密，不依赖 Web Crypto | P1 | `[x]` Node crypto |
-| R17 | 合并 .ts 或 remux .mp4（本地 ffmpeg 或内置封装库） | P1 | `[ ]` |
+| R17 | 合并 .ts 或 remux .mp4（本地 ffmpeg 或内置封装库） | P1 | `[x]` TS 合并 + ffmpeg remux（缺失时明确报错并降级） |
 | R18 | 导出：文件名、进度、速度、剩余时间、错误日志 | P3 | `[ ]` |
 | R19 | UI 嗅探面板：加密类型、密钥状态、分片数、预计大小；清晰度/音轨/字幕；手动粘贴/填密钥；复制调试信息；打开文件夹/下载记录 | P3/P4 | `[ ]` |
-| R20 | 测试站：ffmpeg 生成 AES-128 HLS；Express/Nginx 模拟密钥接口：公开、Cookie、Referer、Base64、Hex、轮换、错误长度 | P1 | `[ ]` |
+| R20 | 测试站：ffmpeg 生成 AES-128 HLS；Express/Nginx 模拟密钥接口：公开、Cookie、Referer、Base64、Hex、轮换、错误长度 | P1 | `[x]` 测试站与集成用例完成 |
 | R21 | 验收：内置浏览器可播放 + 自动嗅探 + 继承会话 + 取密钥 + 下载 + 解密 + 合并可播放；Cookie/Referer 场景成功；错误密钥明确报错；DRM 标记拒绝并提示 | P4 | `[ ]` |
 | R22 | 架构：Electron+TS（采用）；模块划分完整；数据流明确；Cookie/Referer/UA/CORS/代理证书/权限/续传/并发/重试处理 | P1–P4 | `[ ]` |
 | R23 | 代码：错误处理、类型定义、日志级别、可配置并发/重试/超时 | P1–P3 | `[ ]` |
@@ -118,7 +125,7 @@
 | A3 | 允许导入和导出 Cookie（Netscape / JSON，显式确认、权限 0600、脱敏） | P4 | `[ ]` |
 | A4 | 阅读并遵循设计规范 Skill 设计 UI/UX/排版 | P0/P3 | `[x]` 已加载 4 个相关 Skill 并写入设计；`[ ]` 实现验收 |
 | A5 | 阅读并遵循子代理规范 Skill，按需部署子代理 | P1–P4 | `[x]` 已加载；`[ ]` 使用时记录委派 |
-| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[ ]` |
+| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[~]` 仓库经 gh api 创建、CI 云端构建已通；三平台打包待 P4 |
 | A7 | 工程文件放在本地 DSH 文件夹 | P0 | `[x]` `/storage/emulated/0/DSH/StreamSnifferD` |
 | A8 | 设计目标与进度；每完成一项标记已完成；不遗漏要点 | 全程 | `[x]` 本看板建立 |
 
