@@ -57,14 +57,19 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     await expect(page.getByRole('heading', { name: '嗅探' })).toBeVisible();
 
     // 测试用输出目录（避免写入真实下载目录）
-    await page.evaluate(async (dir) => {
+    const updateResult = await page.evaluate(async (dir) => {
       const api = (
         window as unknown as {
-          streamsniffer: { settings: { update(patch: unknown): Promise<unknown> } };
+          streamsniffer: {
+            settings: {
+              update(patch: unknown): Promise<{ ok: boolean; error?: string }>;
+            };
+          };
         }
       ).streamsniffer;
-      await api.settings.update({ downloads: { outputDir: dir } });
+      return await api.settings.update({ downloads: { outputDir: dir } });
     }, outputDir);
+    expect(updateResult.ok, updateResult.error ?? '').toBe(true);
 
     // 打开内置会话浏览器并访问测试站 public 播放页
     const browserWindowPromise = app.waitForEvent('window');
@@ -94,12 +99,14 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
             const api = (
               window as unknown as {
                 streamsniffer: {
-                  tasks: { list(): Promise<Array<{ status: string }>> };
+                  tasks: {
+                    list(): Promise<Array<{ task: { status: string } }>>;
+                  };
                 };
               }
             ).streamsniffer;
             const tasks = await api.tasks.list();
-            return tasks[0]?.status ?? 'none';
+            return tasks[0]?.task.status ?? 'none';
           }),
         { timeout: 120_000, message: `任务未完成，stderr: ${stderrTail}` },
       )
@@ -110,12 +117,18 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
       const api = (
         window as unknown as {
           streamsniffer: {
-            tasks: { list(): Promise<Array<{ status: string; outputPath?: string | null }>> };
+            tasks: {
+              list(): Promise<
+                Array<{
+                  task: { status: string; outputPath?: string | null };
+                }>
+              >;
+            };
           };
         }
       ).streamsniffer;
       const tasks = await api.tasks.list();
-      return tasks[0] ?? null;
+      return tasks[0]?.task ?? null;
     });
     const outputPath = (task as TaskSummary | null)?.outputPath ?? '';
     expect(outputPath, '下载任务缺少输出文件').not.toBe('');
