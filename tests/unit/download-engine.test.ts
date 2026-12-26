@@ -443,6 +443,38 @@ describe('DownloadEngine', () => {
     expect(output.length).toBe(names.reduce((sum, name) => sum + files[`http://station/${name}`]!.length, 0));
   });
 
+  it('runs at most 32 concurrent segment downloads and clamps larger values', async () => {
+    const names = Array.from({ length: 40 }, (_, index) => `p${String(index).padStart(3, '0')}.ts`);
+    const files: Record<string, Buffer> = {};
+    for (const name of names) files[`http://station/${name}`] = Buffer.from(`payload-${name}`);
+    const transport = new FakeTransport({ files, delayMs: 10, chunkSize: 1_000_000 });
+    const engine = makeEngine(transport, {
+      settings: {
+        concurrency: 99,
+        retries: 1,
+        backoffBaseMs: 1,
+        timeoutMs: 2500,
+        idleTimeoutMs: 2500,
+        ffmpegEnabled: false,
+      },
+    });
+    const task = await engine.startTask({
+      playlistUrl: 'http://station/i.m3u8',
+      media: makeMedia('http://station/', names),
+      workDir,
+      outputBasePath: join(workDir, 'busy'),
+    });
+    expect(task.status).toBe('completed');
+    expect(task.units).toHaveLength(40);
+    expect(task.units.every((unit) => unit.status === 'done')).toBe(true);
+    expect(transport.maxActive).toBe(32);
+    expect(transport.log).toHaveLength(40);
+    const output = await readFile(task.outputPath!);
+    expect(output.length).toBe(
+      names.reduce((sum, name) => sum + files[`http://station/${name}`]!.length, 0),
+    );
+  }, 20_000);
+
   it('marks the task failed when a segment keeps failing', async () => {
     const files = { 'http://station/a.ts': Buffer.from('aaaa'), 'http://station/b.ts': Buffer.from('bbbb') };
     const transport = new FakeTransport({ files, delayMs: 1, failStatus: { url: 'http://station/a.ts', attempts: [1, 2, 3], status: 503 } });
