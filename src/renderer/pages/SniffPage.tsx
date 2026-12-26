@@ -470,6 +470,7 @@ export function SniffPage({
   const [startingId, setStartingId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState('');
+  const [targetUrl, setTargetUrl] = useState('');
   const [clipboardUrl, setClipboardUrl] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualInitialUrl, setManualInitialUrl] = useState('');
@@ -495,6 +496,10 @@ export function SniffPage({
   }, [manualOpen]);
 
   const openSession = useCallback(() => {
+    if (external && targetUrl.trim() && !/^https?:\/\//i.test(targetUrl.trim())) {
+      setConnectError('页面地址需要以 http:// 或 https:// 开头。');
+      return;
+    }
     setConnecting(true);
     setConnectError('');
     const run = async (): Promise<void> => {
@@ -502,9 +507,9 @@ export function SniffPage({
         if (!external) {
           await window.streamsniffer.sniff.openEmbeddedBrowser();
         } else {
-          const result = await window.streamsniffer.sniff.attachCdp({
-            port: settings?.cdpPort ?? 9222,
+          const result = await window.streamsniffer.sniff.launchExternalBrowser({
             browser: source,
+            ...(targetUrl.trim() ? { url: targetUrl.trim() } : {}),
           });
           if (result.ok) {
             showToast(
@@ -524,7 +529,33 @@ export function SniffPage({
       }
     };
     void run();
-  }, [external, settings?.cdpPort, showToast, source]);
+  }, [external, showToast, source, targetUrl]);
+
+  const connectExisting = useCallback(() => {
+    setConnecting(true);
+    setConnectError('');
+    const run = async (): Promise<void> => {
+      try {
+        const result = await window.streamsniffer.sniff.attachCdp({
+          port: settings?.cdpPort ?? 9222,
+          browser: source === 'embedded' ? 'custom' : source,
+        });
+        if (result.ok) {
+          showToast(
+            result.targetUrl ? `已连接浏览器标签页：${result.targetUrl}` : '已连接浏览器标签页',
+            'good',
+          );
+        } else {
+          setConnectError(result.error ?? '连接浏览器失败。');
+        }
+      } catch (error) {
+        setConnectError(`连接浏览器失败：${errorMessage(error)}`);
+      } finally {
+        setConnecting(false);
+      }
+    };
+    void run();
+  }, [settings?.cdpPort, showToast, source]);
 
   const startDownload = (candidate: MediaCandidate, variantIndex?: number): void => {
     setStartingId(candidate.id);
@@ -590,7 +621,7 @@ export function SniffPage({
           {connecting
             ? '正在连接…'
             : external
-              ? `连接 ${browserSourceLabel(source)}`
+              ? `启动并连接 ${browserSourceLabel(source)}`
               : '打开会话浏览器'}
         </Button>
         <Button
@@ -605,9 +636,17 @@ export function SniffPage({
           手动导入 m3u8
         </Button>
         {external && settings ? (
-          <Button variant="ghost" onClick={() => void onUpdateSettings({ browserSource: 'embedded' })}>
-            改用内置浏览器
-          </Button>
+          <>
+            <Button onClick={connectExisting} disabled={connecting} dataTestId="connect-existing">
+              仅连接已启动的浏览器
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => void onUpdateSettings({ browserSource: 'embedded' })}
+            >
+              改用内置浏览器
+            </Button>
+          </>
         ) : null}
         <Button
           variant="ghost"
@@ -619,9 +658,35 @@ export function SniffPage({
         </Button>
       </div>
 
+      {external ? (
+        <div className="external-url-row">
+          <input
+            type="text"
+            className="text-input"
+            inputMode="url"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="要播放的视频页面地址"
+            placeholder="要播放的视频页面地址（可选），启动后自动打开"
+            value={targetUrl}
+            onChange={(event) => setTargetUrl(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') openSession();
+            }}
+          />
+          <Button
+            onClick={openSession}
+            disabled={connecting || !targetUrl.trim()}
+            dataTestId="open-target-url"
+          >
+            打开地址
+          </Button>
+        </div>
+      ) : null}
+
       <p className="source-hint">
         {external
-          ? `请先用 --remote-debugging-port=${settings?.cdpPort ?? 9222} 启动 ${browserSourceLabel(source)} 并打开要播放的页面，再点击连接。`
+          ? `点击「启动并连接」会用调试端口 ${settings?.cdpPort ?? 9222} 和专用资料目录自动启动 ${browserSourceLabel(source)}（Chrome 136+ 必需）；若该端口已有浏览器在运行，会直接连接并按地址新开标签页。`
           : '在内置会话浏览器中登录并播放视频，候选会出现在这里。关闭浏览器窗口后，候选仍会保留。'}
       </p>
 

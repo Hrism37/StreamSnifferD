@@ -1,5 +1,13 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { FolderOpen, MonitorSmartphone, RotateCcw, Settings2, ShieldCheck } from 'lucide-react';
+import {
+  FolderOpen,
+  MonitorSmartphone,
+  RefreshCw,
+  RotateCcw,
+  Settings2,
+  ShieldCheck,
+} from 'lucide-react';
+import type { BrowserDiscoveryInfo } from '../../shared/api';
 import type { AppSettingsPatch } from '../../shared/settings';
 import type {
   AppSettings,
@@ -199,6 +207,22 @@ export function SettingsPage({
   const [confirmClearSession, setConfirmClearSession] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [browsers, setBrowsers] = useState<BrowserDiscoveryInfo[] | null>(null);
+
+  const loadBrowsers = (): void => {
+    setBrowsers(null);
+    void window.streamsniffer.sniff
+      .discoverBrowsers()
+      .then((list) => setBrowsers(list))
+      .catch((error: unknown) => {
+        setBrowsers([]);
+        showToast(`检测浏览器失败：${errorMessage(error)}`, 'bad');
+      });
+  };
+
+  useEffect(() => {
+    loadBrowsers();
+  }, []);
 
   if (!settings) {
     return (
@@ -247,6 +271,16 @@ export function SettingsPage({
         return undefined;
       })
       .catch((error: unknown) => showToast(`选择输出目录失败：${errorMessage(error)}`, 'bad'));
+  };
+
+  const pickBrowserFile = (): void => {
+    void window.streamsniffer.settings
+      .pickFile()
+      .then((file) => {
+        if (file) update({ browserCustomPath: file }, '已更新浏览器路径');
+        return undefined;
+      })
+      .catch((error: unknown) => showToast(`选择浏览器文件失败：${errorMessage(error)}`, 'bad'));
   };
 
   const resetDefaults = (): void => {
@@ -398,12 +432,72 @@ export function SettingsPage({
         <NumberSetting
           id="cdp-port"
           label="外部浏览器调试端口"
-          hint="默认 9222；外部浏览器需以 --remote-debugging-port 启动"
+          hint="默认 9222；点击嗅探页的启动按钮会自动以该端口启动浏览器"
           value={settings.cdpPort}
           min={1}
           max={65535}
           onCommit={(value) => update({ cdpPort: value })}
         />
+        <div className="setting-row">
+          <div className="setting-label-block">
+            <span className="setting-label">已发现的浏览器</span>
+            <p className="field-hint">Chrome 136+ 调试端口要求专用资料目录，启动时会自动创建</p>
+          </div>
+          <div className="setting-control browser-discovery-control">
+            <ul className="browser-discovery-list" data-testid="browser-discovery">
+              {browsers === null ? (
+                <li className="muted-line">正在检查…</li>
+              ) : (
+                browsers.map((item) => (
+                  <li key={item.kind} className="browser-discovery-item">
+                    <span className="browser-discovery-name">{item.name}</span>
+                    {item.found ? (
+                      <Badge tone="good">{item.version ?? '已找到'}</Badge>
+                    ) : (
+                      <Badge>未安装</Badge>
+                    )}
+                  </li>
+                ))
+              )}
+            </ul>
+            <Button size="sm" variant="ghost" onClick={loadBrowsers}>
+              <RefreshCw size={14} aria-hidden="true" />
+              重新检查
+            </Button>
+          </div>
+        </div>
+        <div className="setting-row">
+          <div className="setting-label-block">
+            <label htmlFor="browser-custom-path" className="setting-label">
+              自定义浏览器路径
+            </label>
+            <p className="field-hint">未能自动发现时手动指定 chrome / msedge / browser 可执行文件；自动发现可用时优先使用自动结果</p>
+          </div>
+          <div className="setting-control output-dir-control">
+            <input
+              id="browser-custom-path"
+              type="text"
+              className="text-input"
+              spellCheck={false}
+              placeholder="留空自动查找"
+              defaultValue={settings.browserCustomPath}
+              key={settings.browserCustomPath}
+              onBlur={(event) => {
+                const next = event.target.value.trim();
+                if (next !== settings.browserCustomPath) {
+                  update({ browserCustomPath: next });
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+            />
+            <Button onClick={pickBrowserFile} dataTestId="pick-browser-file">
+              <FolderOpen size={15} aria-hidden="true" />
+              选择文件
+            </Button>
+          </div>
+        </div>
         <div className="setting-row">
           <div className="setting-label-block">
             <span className="setting-label">内置会话</span>

@@ -2,10 +2,12 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AttachCdpRequest,
   AttachCdpResult,
+  BrowserDiscoveryInfo,
   BrowserState,
   DiagnosticsApi,
   DiagnosticsSummary,
   KeysApi,
+  LaunchExternalBrowserRequest,
   SettingsApi,
   SniffApi,
   StreamSnifferApi,
@@ -44,6 +46,10 @@ const sniff: SniffApi = {
   attachCdp: (request: AttachCdpRequest) =>
     ipcRenderer.invoke('sniff:attach-cdp', request) as Promise<AttachCdpResult>,
   detachCdp: () => ipcRenderer.invoke('sniff:detach-cdp') as Promise<void>,
+  discoverBrowsers: () =>
+    ipcRenderer.invoke('sniff:discover-browsers') as Promise<BrowserDiscoveryInfo[]>,
+  launchExternalBrowser: (request: LaunchExternalBrowserRequest) =>
+    ipcRenderer.invoke('sniff:launch-external', request) as Promise<AttachCdpResult>,
   importManual: (request: ManualImportRequest) =>
     ipcRenderer.invoke('sniff:import-manual', request) as Promise<ManualImportResult>,
   onClipboardLink: (listener) => subscribe<string>('sniff:clipboard-link', listener),
@@ -89,6 +95,7 @@ const settings: SettingsApi = {
   reset: () => ipcRenderer.invoke('settings:reset') as Promise<AppSettings>,
   acceptCompliance: () => ipcRenderer.invoke('settings:accept-compliance') as Promise<AppSettings>,
   pickDirectory: () => ipcRenderer.invoke('settings:pick-directory') as Promise<string | null>,
+  pickFile: () => ipcRenderer.invoke('settings:pick-file') as Promise<string | null>,
 };
 
 const diagnostics: DiagnosticsApi = {

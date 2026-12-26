@@ -34,6 +34,22 @@ export interface AttachCdpResult {
   error?: string;
 }
 
+/** browsers:discover 返回的外部浏览器安装信息 */
+export interface BrowserDiscoveryInfo {
+  kind: 'chrome' | 'edge' | 'yandex';
+  name: string;
+  found: boolean;
+  executablePath?: string;
+  version?: string;
+  source?: 'path' | 'install';
+}
+
+export interface LaunchExternalBrowserRequest {
+  browser: 'chrome' | 'edge' | 'yandex';
+  /** 要播放的视频页面地址（可选） */
+  url?: string;
+}
+
 export interface SniffApi {
   listCandidates(): Promise<MediaCandidate[]>;
   removeCandidate(id: string): Promise<void>;
@@ -43,6 +59,10 @@ export interface SniffApi {
   openEmbeddedBrowser(url?: string): Promise<void>;
   attachCdp(request: AttachCdpRequest): Promise<AttachCdpResult>;
   detachCdp(): Promise<void>;
+  /** 发现本机的 Chrome / Edge / Yandex 安装 */
+  discoverBrowsers(): Promise<BrowserDiscoveryInfo[]>;
+  /** 以调试端口启动 external 浏览器（已运行时直接连接），并在指定地址打开标签页 */
+  launchExternalBrowser(request: LaunchExternalBrowserRequest): Promise<AttachCdpResult>;
   importManual(request: ManualImportRequest): Promise<ManualImportResult>;
   /** 剪贴板监听到疑似播放列表链接时触发；返回取消订阅函数 */
   onClipboardLink(listener: (url: string) => void): () => void;
@@ -86,6 +106,8 @@ export interface SettingsApi {
   acceptCompliance(): Promise<AppSettings>;
   /** 打开系统目录选择对话框；取消时返回 null */
   pickDirectory(): Promise<string | null>;
+  /** 选择本机文件（如浏览器可执行文件）；取消时返回 null */
+  pickFile(): Promise<string | null>;
 }
 
 export interface DiagnosticsSummary {

@@ -21,6 +21,8 @@ export interface AppSettings {
   downloads: DownloadSettings;
   browserSource: BrowserSourcePreference;
   cdpPort: number;
+  /** 可选：自定义外部浏览器可执行文件路径（未填时自动查找） */
+  browserCustomPath: string;
   theme: ThemePreference;
   compact: boolean;
   trayEnabled: boolean;
@@ -53,6 +55,7 @@ export const appSettingsSchema = z.object({
   downloads: downloadSettingsSchema,
   browserSource: z.enum(['embedded', 'chrome', 'edge', 'yandex']),
   cdpPort: z.number().int().min(1).max(65535),
+  browserCustomPath: z.string().max(2048),
   theme: z.enum(['system', 'light', 'dark']),
   compact: z.boolean(),
   trayEnabled: z.boolean(),
@@ -82,6 +85,7 @@ export function defaultAppSettings(): AppSettings {
     downloads: defaultDownloadSettings(),
     browserSource: 'embedded',
     cdpPort: 9222,
+    browserCustomPath: '',
     theme: 'system',
     compact: false,
     trayEnabled: true,

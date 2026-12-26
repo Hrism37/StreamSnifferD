@@ -15,7 +15,7 @@ import {
   shell,
   type OpenDialogOptions,
 } from 'electron';
-import type { AttachCdpRequest } from '../shared/api';
+import type { AttachCdpRequest, LaunchExternalBrowserRequest } from '../shared/api';
 import type { AppSettingsPatch } from '../shared/settings';
 import type {
   ManualImportRequest,
@@ -25,6 +25,7 @@ import type {
   StartDownloadRequest,
 } from '../shared/types';
 import { SessionManager } from './session/SessionManager';
+import { discoverExternalBrowsers } from './session/ExternalBrowserDiscovery';
 import { SettingsStore } from './app/SettingsStore';
 import { TaskService } from './tasks/TaskService';
 import { Logger } from './diagnostics/Logger';
@@ -134,7 +135,11 @@ function buildSessionManager(): SessionManager {
     isDev && devUrl
       ? `${devUrl.replace(/\/+$/, '')}/?view=browser`
       : `${pathToFileURL(path.join(__dirname, '../../dist/renderer/index.html')).toString()}?view=browser`;
-  return new SessionManager({ preloadPath, toolbarUrl });
+  return new SessionManager({
+    preloadPath,
+    toolbarUrl,
+    profilesRoot: path.join(app.getPath('userData'), 'browser-profiles'),
+  });
 }
 
 function syncTray(): void {
@@ -217,6 +222,29 @@ function registerIpc(
     });
   });
   ipcMain.handle('sniff:detach-cdp', () => sessionManager.detachCdp());
+  ipcMain.handle('sniff:discover-browsers', () => discoverExternalBrowsers());
+  ipcMain.handle('sniff:launch-external', (_event, raw: unknown) => {
+    const request = (typeof raw === 'object' && raw ? raw : {}) as Partial<LaunchExternalBrowserRequest>;
+    const kind =
+      request.browser === 'chrome' || request.browser === 'edge' || request.browser === 'yandex'
+        ? request.browser
+        : null;
+    if (!kind) return { ok: false, error: '不支持的浏览器。' };
+    const current = store.get();
+    const discovered = discoverExternalBrowsers().find((item) => item.kind === kind && item.found);
+    const customPath = current.browserCustomPath.trim();
+    const executablePath = discovered?.executablePath ?? (customPath || undefined);
+    const url =
+      typeof request.url === 'string' && /^https?:\/\//i.test(request.url.trim())
+        ? request.url.trim()
+        : undefined;
+    return sessionManager.launchExternalBrowser({
+      browser: kind,
+      port: current.cdpPort,
+      ...(executablePath ? { executablePath } : {}),
+      ...(url ? { url } : {}),
+    });
+  });
   ipcMain.handle('sniff:import-manual', (_event, raw: unknown) => {
     const request = (typeof raw === 'object' && raw ? raw : {}) as Partial<ManualImportRequest>;
     return sessionManager.importManual({
@@ -310,6 +338,17 @@ function registerIpc(
       title: '选择输出目录',
       properties: ['openDirectory', 'createDirectory'],
       defaultPath: store.get().downloads.outputDir || app.getPath('downloads'),
+    };
+    const result =
+      mainWindow && !mainWindow.isDestroyed()
+        ? await dialog.showOpenDialog(mainWindow, options)
+        : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+  ipcMain.handle('settings:pick-file', async () => {
+    const options: OpenDialogOptions = {
+      title: '选择浏览器可执行文件',
+      properties: ['openFile'],
     };
     const result =
       mainWindow && !mainWindow.isDestroyed()

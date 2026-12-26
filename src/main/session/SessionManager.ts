@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import type { ChildProcess } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import type {
   AttachCdpRequest,
   AttachCdpResult,
@@ -28,6 +31,12 @@ import { buildKeyInventory } from '../keys/KeyInventory';
 import { KeyManager } from '../keys/KeyManager';
 import { keyFingerprint, parseManualKey } from '../keys/keyFormat';
 import { attachCdpPage } from './CdpClient';
+import {
+  isCdpPortReachable,
+  launchExternalBrowser,
+  openTabInBrowser,
+  waitForCdpEndpoint,
+} from './CdpLauncher';
 import { HeaderScope, type CookieRecord } from './HeaderScope';
 import { MediaLibrary } from './MediaLibrary';
 import { NodeTransport } from './NodeTransport';
@@ -48,6 +57,8 @@ export interface SessionManagerOptions {
   preloadPath: string;
   toolbarUrl: string;
   homeUrl?: string;
+  /** 外部浏览器专用资料目录的父目录（默认 userData/browser-profiles） */
+  profilesRoot?: string;
 }
 
 interface ActiveCdp {
@@ -96,6 +107,7 @@ export class SessionManager {
   private sniffer?: SessionSniffer;
   private browser?: EmbeddedBrowser;
   private cdp?: ActiveCdp;
+  private externalBrowserChild?: ChildProcess;
   private readonly manualSessions = new Map<string, ManualSession>();
   private readonly manualKeys = new Map<string, Buffer>();
 
@@ -242,6 +254,52 @@ export class SessionManager {
   async detachCdp(): Promise<void> {
     this.closeCdp();
     this.closeSniffer();
+  }
+
+  /**
+   * 启动外部浏览器（专用资料目录 + 调试端口）或连接已在调试端口运行的浏览器，
+   * 然后接管其标签页嗅探。已运行且提供 url 时，用 /json/new 新开一个标签页。
+   */
+  async launchExternalBrowser(request: {
+    browser: 'chrome' | 'edge' | 'yandex';
+    port: number;
+    executablePath?: string;
+    url?: string;
+  }): Promise<AttachCdpResult> {
+    const { browser, port, executablePath, url } = request;
+    try {
+      const running = await isCdpPortReachable(port);
+      if (running) {
+        if (url) await openTabInBrowser(port, url);
+        return await this.attachCdp({ port, browser });
+      }
+      if (!executablePath) {
+        return {
+          ok: false,
+          error: `未找到 ${browser} 的可执行文件，请在设置中填写浏览器路径。`,
+        };
+      }
+      const profilesRoot =
+        this.options.profilesRoot ?? path.join(os.tmpdir(), 'streamsnifferd-profiles');
+      const userDataDir = path.join(profilesRoot, browser);
+      const launched = await launchExternalBrowser({
+        executablePath,
+        port,
+        userDataDir,
+        ...(url ? { url } : {}),
+      });
+      this.externalBrowserChild = launched.child;
+      launched.child.once('exit', () => {
+        if (this.externalBrowserChild === launched.child) this.externalBrowserChild = undefined;
+      });
+      await waitForCdpEndpoint(port);
+      return await this.attachCdp({ port, browser });
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
   getBrowserState(): BrowserState {
@@ -581,6 +639,15 @@ export class SessionManager {
     this.closeCdp();
     this.closeEmbedded();
     this.closeSniffer();
+    const child = this.externalBrowserChild;
+    this.externalBrowserChild = undefined;
+    if (child && child.exitCode === null && !child.killed) {
+      try {
+        child.kill();
+      } catch {
+        // 已退出
+      }
+    }
     this.unsubscribeLibrary();
     this.candidateListeners.clear();
   }
