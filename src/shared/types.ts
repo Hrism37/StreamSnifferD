@@ -1,0 +1,138 @@
+import type { ErrorCode } from './errors';
+
+export type SessionSource =
+  | 'embedded'
+  | 'cdp:chrome'
+  | 'cdp:edge'
+  | 'cdp:yandex'
+  | 'cdp:custom'
+  | 'manual'
+  | 'clipboard';
+
+export type TransportKind = 'observed' | 'electron-session' | 'node' | 'cdp-inpage';
+
+/** 会话上下文：一次嗅探/下载所需的所有授权会话信息（不含 Cookie 明文）。 */
+export interface SessionContext {
+  source: SessionSource;
+  browserName?: string;
+  pageUrl?: string;
+  userAgent: string;
+  /** 仅在会话中实际观察到、且只对匹配主机回放的头（不含 Cookie）。 */
+  hostHeaders: Record<string, Record<string, string>>;
+  cookieDomainHint?: string;
+  cdp?: { wsUrl: string; targetId: string; sessionId?: string };
+  partition?: string;
+}
+
+export interface KeyInfo {
+  method: 'AES-128' | 'NONE';
+  uri?: string;
+  ivHex?: string;
+  keyFormat?: string;
+  declaredDrm?: boolean;
+}
+
+export interface ByteRange {
+  length: number;
+  offset: number;
+}
+
+export interface Segment {
+  index: number;
+  mediaSequence: number;
+  uri: string;
+  duration: number;
+  byteRange?: ByteRange;
+  key?: KeyInfo;
+  discontinuity?: boolean;
+  map?: { uri: string; byteRange?: ByteRange };
+}
+
+export interface DrmInfo {
+  type: 'widevine' | 'fairplay' | 'playready' | 'sample-aes' | 'session-key' | 'other';
+  method?: string;
+  keyFormat?: string;
+  message: string;
+}
+
+export interface MediaPlaylist {
+  kind: 'media';
+  targetDuration: number;
+  mediaSequence: number;
+  endList: boolean;
+  playlistType?: 'VOD' | 'EVENT';
+  segments: Segment[];
+  totalDuration: number;
+  drm: DrmInfo | null;
+}
+
+export interface Variant {
+  uri: string;
+  bandwidth?: number;
+  resolution?: string;
+  codecs?: string;
+  audio?: string;
+  subtitles?: string;
+}
+
+export interface Rendition {
+  type: 'AUDIO' | 'SUBTITLES';
+  groupId: string;
+  name: string;
+  uri?: string;
+  language?: string;
+  default?: boolean;
+}
+
+export interface MasterPlaylist {
+  kind: 'master';
+  variants: Variant[];
+  audioRenditions: Rendition[];
+  subtitleRenditions: Rendition[];
+  drm: DrmInfo | null;
+}
+
+export type ParsedPlaylist = MasterPlaylist | MediaPlaylist;
+
+export interface MediaCandidate {
+  id: string;
+  url: string;
+  kind: 'hls' | 'dash' | 'fragment' | 'key' | 'license';
+  source: SessionSource;
+  discoveredAt: number;
+  session: SessionContext;
+  playlist?: ParsedPlaylist;
+  summary?: {
+    resolution?: string;
+    bandwidth?: number;
+    segmentCount?: number;
+    durationSec?: number;
+    estimatedBytes?: number;
+    encrypted: boolean;
+  };
+  drm?: DrmInfo | null;
+  status: 'parsed' | 'unsupported' | 'error';
+  error?: { code: ErrorCode; message: string; detail?: string };
+}
+
+export type TaskStatus =
+  | 'queued'
+  | 'resolving-key'
+  | 'downloading'
+  | 'paused'
+  | 'merging'
+  | 'remuxing'
+  | 'completed'
+  | 'failed'
+  | 'canceled';
+
+export type KeySource = 'observed' | 'refetch' | 'bridge' | 'manual';
+
+export interface KeyRecord {
+  uri: string;
+  source: KeySource;
+  status: 'needed' | 'resolved' | 'failed';
+  fingerprint?: string;
+  usedSegments: number;
+  errorCode?: ErrorCode;
+}

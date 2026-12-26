@@ -1,0 +1,127 @@
+# StreamSnifferD 进度看板
+
+> 规则：**只有对应验证步骤通过（CI 或明确的本地轻量验证）才允许打勾**。每个阶段完成后更新本文件并在回复中报告。
+> 状态图例：`[x]` 已完成并验证；`[~]` 进行中；`[ ]` 未开始；`[!]` 阻塞；`[-]` 不在 MVP（另案）。
+
+## 阶段总览
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| P0 | 设计文档 + 需求追踪 + 进度看板 | `[x]` 文档完成（用户已确认：风格 A · Material 3 原生、公开仓库；开源协议待完成后选择） |
+| P0b | 创建 GitHub 仓库、脚手架、CI 骨架（gh api 推送） | `[~]` 仓库已建、脚手架文件已写，待依赖安装/验证/首推 |
+| P1 | 测试站 + HLS 解析/AES/下载/解密/合并核心引擎（无 UI）+ 单测/集成测试 | `[ ]` |
+| P2 | 会话嗅探：内置 WebContentsView + CDP 观察 + 会话传输（Observe / Refetch / In-page） | `[ ]` |
+| P3 | Electron 壳 + 完整 UI（嗅探、队列、密钥、诊断、设置）+ 托盘/剪贴板/记录 | `[ ]` |
+| P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[ ]` |
+| P5 | 可选本地代理抓包（默认关闭） | `[~]` 仅设计（非 MVP 实现） |
+| A | Android 版本另案设计（不实现） | `[~]` 设计文档完成，实现另案 |
+
+### P0 子项
+- [x] 六项设计输出：架构与模块 / 会话桥接对比 / 密钥流程图 / MVP 计划 / 测试站 / 风险合规
+- [x] UI/UX 设计规范调研（android-app-design、emil-design-eng、mobile-native、multi-agent-discipline 已加载并写入 `docs/07-ui-design.md`）
+- [x] 全量需求追踪矩阵
+- [x] 用户确认：视觉风格 = A · Material 3 原生；仓库 = public（Hrism37/StreamSnifferD）；开源协议待全部完成后选择（暂 `UNLICENSED`）
+
+### P1 子项
+- [ ] 测试站：ffmpeg 生成 AES-128 HLS；Express 路由覆盖公开/Cookie/Referer/Base64/Hex/轮换/错误长度/DRM 标记/ByteRange/fMP4/独立音轨/字幕/直播
+- [ ] HLS 解析器（Master/Media、EXT-X-KEY、MEDIA-SEQUENCE、BYTERANGE、EXT-X-MAP、轮换、直播识别）
+- [ ] DRM 识别与拒绝
+- [ ] 密钥：观察/重取/页面内桥接/手动；原始/Base64/Hex 校验 16 字节；IV 规则
+- [ ] 分片下载器：1–32 并发、重试、超时、Range 续传、失败分片重试
+- [ ] AES-128-CBC 原生解密（Node crypto）
+- [ ] 合并 .ts / ffmpeg remux .mp4（缺失 ffmpeg 时明确报错与降级）
+- [ ] 单测 + 集成测试（含完整性断言：解密+合并结果与明文参考逐字节一致）
+
+### P2 子项
+- [ ] 内置会话浏览器窗口（BrowserWindow + WebContentsView，持久 partition）
+- [ ] 统一 CDP 嗅探（webContents.debugger + 外部 CDP 客户端共用事件模型）
+- [ ] 请求分类：m3u8 / mpd / ts / m4s / key / license；去重与源标记
+- [ ] 会话上下文：Cookie jar / 快照 / Referer / UA / Origin / 自定义头（按主机范围回放）
+- [ ] 会话 HTTP 传输层：Electron session / Node http / CDP 页面内 fetch
+- [ ] 密钥观察式捕获（播放器已请求的 key 响应直接复用）
+
+### P3 子项
+- [ ] 主窗口 + 浏览器窗口 UI（设计 token、响应式导航、深浅色）
+- [ ] 嗅探列表（清晰度/音轨/字幕选择、密钥状态、预计大小、DRM 提示）
+- [ ] 下载队列（进度/速度/剩余时间/并发设置 1–32/暂停/恢复/取消/重试）
+- [ ] 密钥管理（自动/手动、格式、校验、错误提示、掩码）
+- [ ] 日志诊断（级别、搜索、复制调试信息、导出诊断包、脱敏）
+- [ ] 设置（下载目录、并发、重试、超时、ffmpeg、浏览器、剪贴板、托盘、主题）
+- [ ] 下载记录 / 打开文件夹；手动粘贴 m3u8 与手动填密钥
+- [ ] 提示与空/错误/加载状态；复制调试信息
+
+### P4 子项
+- [ ] 浏览器发现与切换（Chrome / Edge / Yandex / 自定义，启动/附加）
+- [ ] Cookie 导入导出（Netscape / JSON），安全确认与脱敏
+- [ ] 32 并发上限校验与压测；失败分片重试
+- [ ] 直播有限时长录制（轮询刷新、时长上限、手动停止）
+- [ ] 多音轨 / 字幕选择与导出
+- [ ] 托盘常驻、关闭到托盘、剪贴板监听、通知
+- [ ] E2E（Playwright Electron）：内置浏览器登录 → 播放 → 嗅探 → 取密钥 → 下载 → 解密 → 合并 → ffprobe 验证
+- [ ] GitHub Actions CI（lint/typecheck/test/E2E）与云打包（Win/Linux/macOS 产物上传 Artifact）
+- [ ] 用户验收场景全部通过（见 `docs/04-mvp-plan.md`）
+
+### 可选 / 非 MVP
+- [~] 本地 HTTP/HTTPS 代理抓包：仅设计，默认关闭，显式授权 + 本地 CA；代码在 P5 后另案
+- [~] Android 版本：另案设计；不在本 MVP 二进制中
+
+## 需求追踪矩阵（全量）
+
+### 原始需求
+| 编号 | 要点 | 阶段 | 状态 |
+| --- | --- | --- | --- |
+| R1 | 仅处理有权内容；仅 AES-128；不碰 DRM/付费墙/伪造授权；DRM 明确拒绝 | P1 | `[ ]` |
+| R2 | 独立桌面应用、类 IDM；托盘、剪贴板、队列、多线程、续传、记录、速度/进度/ETA | P3/P4 | `[ ]` |
+| R3 | 主界面：嗅探、队列、密钥、日志诊断、设置 | P3 | `[ ]` |
+| R4 | 内置 Chromium 会话浏览器（WebContentsView），拦截 .m3u8/.mpd/.ts/.m4s/key/license | P2 | `[ ]` |
+| R5 | 外部 Chromium CDP：监听 Network、读取 Cookie/请求头/响应体 | P2/P4 | `[ ]` |
+| R6 | 可选本地代理抓包：默认关闭、显式授权、本地证书、仅授权流量 | P5 | `[~]` 设计 |
+| R7 | 手动导入：粘贴 m3u8 URL、Cookie、Referer、UA、密钥 | P3 | `[ ]` |
+| R8 | 嗅探解析：Master/Media、EXT-X-KEY（METHOD/URI/IV/KEYFORMAT）、MEDIA-SEQUENCE、BYTERANGE、多码率、音轨、字幕 | P1 | `[ ]` |
+| R9 | 直播/点播识别；直播有限时长录制 | P1/P4 | `[ ]` |
+| R10 | 密钥自动使用当前会话请求（Cookie/Referer/UA/Origin/自定义头） | P2 | `[ ]` |
+| R11 | 密钥返回：16B 原始二进制 / Base64 / Hex；手动输入 Base64/Hex/本地文件并严格校验 16B | P1 | `[ ]` |
+| R12 | IV：优先 EXT-X-KEY，否则按媒体序列号（128-bit 大端） | P1 | `[ ]` |
+| R13 | 密钥轮换：不同分片不同 KEY URI/IV 分别处理 | P1 | `[ ]` |
+| R14 | 密钥失败诊断：403/401/CORS/格式/长度/DRM | P1/P3 | `[ ]` |
+| R15 | 分片队列、并发、重试、超时、断点续传、失败重试 | P1 | `[ ]` |
+| R16 | AES-128-CBC 原生加密库解密，不依赖 Web Crypto | P1 | `[ ]` |
+| R17 | 合并 .ts 或 remux .mp4（本地 ffmpeg 或内置封装库） | P1 | `[ ]` |
+| R18 | 导出：文件名、进度、速度、剩余时间、错误日志 | P3 | `[ ]` |
+| R19 | UI 嗅探面板：加密类型、密钥状态、分片数、预计大小；清晰度/音轨/字幕；手动粘贴/填密钥；复制调试信息；打开文件夹/下载记录 | P3/P4 | `[ ]` |
+| R20 | 测试站：ffmpeg 生成 AES-128 HLS；Express/Nginx 模拟密钥接口：公开、Cookie、Referer、Base64、Hex、轮换、错误长度 | P1 | `[ ]` |
+| R21 | 验收：内置浏览器可播放 + 自动嗅探 + 继承会话 + 取密钥 + 下载 + 解密 + 合并可播放；Cookie/Referer 场景成功；错误密钥明确报错；DRM 标记拒绝并提示 | P4 | `[ ]` |
+| R22 | 架构：Electron+TS（采用）；模块划分完整；数据流明确；Cookie/Referer/UA/CORS/代理证书/权限/续传/并发/重试处理 | P1–P4 | `[ ]` |
+| R23 | 代码：错误处理、类型定义、日志级别、可配置并发/重试/超时 | P1–P3 | `[ ]` |
+| R24 | 先输出六项设计、确认后编码、按阶段给可运行代码与验证步骤 | P0–P4 | `[~]` P0 文档完成 |
+| R25 | 系统托盘常驻、剪贴板监听、下载记录 | P3/P4 | `[ ]` |
+
+### 追加要求
+| 编号 | 要点 | 阶段 | 状态 |
+| --- | --- | --- | --- |
+| A1 | 像 IDM 一样切换浏览器：Chrome / Yandex / Edge（及自定义 Chromium） | P4 | `[ ]` |
+| A2 | 多线程下载，最多 32 线程（设置上限 32、校验与压测） | P1/P4 | `[ ]` |
+| A3 | 允许导入和导出 Cookie（Netscape / JSON，显式确认、权限 0600、脱敏） | P4 | `[ ]` |
+| A4 | 阅读并遵循设计规范 Skill 设计 UI/UX/排版 | P0/P3 | `[x]` 已加载 4 个相关 Skill 并写入设计；`[ ]` 实现验收 |
+| A5 | 阅读并遵循子代理规范 Skill，按需部署子代理 | P1–P4 | `[x]` 已加载；`[ ]` 使用时记录委派 |
+| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[ ]` |
+| A7 | 工程文件放在本地 DSH 文件夹 | P0 | `[x]` `/storage/emulated/0/DSH/StreamSnifferD` |
+| A8 | 设计目标与进度；每完成一项标记已完成；不遗漏要点 | 全程 | `[x]` 本看板建立 |
+
+## 验收场景清单（最终以 CI 报告为准）
+
+- [ ] S1 内置浏览器打开测试站播放页，hls.js 播放成功，应用自动列出媒体
+- [ ] S2 公开密钥：一键下载 → 解密 → 合并 → ffprobe 可播放
+- [ ] S3 密钥需 Cookie：未登录失败提示 401/403；登录后成功
+- [ ] S4 密钥需 Referer：正确携带成功
+- [ ] S5 Base64 / Hex 密钥：均成功
+- [ ] S6 密钥轮换 / IV（显式 + 序列号推导）：分片正确解密
+- [ ] S7 错误长度密钥：明确 `KEY_LENGTH_INVALID`（16 字节校验）并停止
+- [ ] S8 DRM 标记（SAMPLE-AES / KEYFORMAT：widevine 等）：明确拒绝并提示「不支持 DRM / 需授权」
+- [ ] S9 手动粘贴 m3u8 + 手动密钥：成功
+- [ ] S10 并发上限 32 生效；暂停/恢复/断点续传/失败分片重试
+- [ ] S11 外部浏览器（Chrome/Edge/Yandex，CI 以 Chromium 代替）CDP 附着并捕获
+- [ ] S12 Cookie 导入/导出往返正确、日志无明文 Cookie/密钥
+- [ ] S13 直播录制限时停止并导出
+- [ ] S14 音轨/字幕选择生效
+- [ ] S15 云打包产物生成（GitHub Actions Artifact）

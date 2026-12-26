@@ -1,0 +1,87 @@
+# 08 GitHub 云构建与 Android 另案设计
+
+## 1. 推送与仓库创建（用 `gh api`，不在本地跑构建）
+
+已确认的账号：运行 `gh api user` 得到登录名 **Hrism37**（`gh auth status` 里显示的 had0721 是配置里的旧名，以 API 返回为准）。计划仓库：`Hrism37/StreamSnifferD`，默认 **public**（免费 Actions 分钟数充足；若用户要求私有则改为 private，但免费额度有限）。
+
+创建与首推（在项目目录执行）：
+
+```bash
+# 1) 创建仓库（已存在会返回 422，可忽略或改用 PATCH）
+gh api -X POST /user/repos \
+  -f name=StreamSnifferD \
+  -f description="StreamSnifferD — 桌面端 HLS 媒体嗅探与下载工具（仅授权内容，AES-128）" \
+  -F private=false \
+  -F auto_init=false
+# 2) 初始化本地仓库并首推
+git init -b main
+git add -A
+git commit -m "chore: initial design docs and progress board"
+# 3) 配置 remote（推荐用 gh auth setup-git 让 gh 的凭据助手接管，不在 remote URL 里写 token）
+git remote add origin "https://github.com/Hrism37/StreamSnifferD.git"
+gh auth setup-git
+git push -u origin main
+```
+
+后续提交用普通 `git push`（remote 已含凭据时不再交互；避免把 token 写进仓库文件）。也可用 `gh api --method PUT /repos/.../contents/<path>` 单独上传文件（小文件），但批量代码用 git push 更可靠。CI 失败从日志排查：
+
+```bash
+gh run list --repo Hrism37/StreamSnifferD --limit 5
+gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
+```
+
+## 2. GitHub Actions 工作流
+
+### `.github/workflows/ci.yml`（每次 push / PR）
+- 矩阵：`ubuntu-latest`（主力，含 ffmpeg 安装 + 测试站集成测试）、`windows-latest`、`macos-latest`（至少 lint/typecheck/单测；视耗时可选）。
+- 步骤：`actions/checkout` → `pnpm/action-setup` + `actions/setup-node`（Node 22/24，与本地一致取 24）→ `pnpm install --frozen-lockfile` → `pnpm lint` → `pnpm typecheck` → `pnpm test`；Linux job 追加：`sudo apt-get install -y ffmpeg`、`pnpm --dir tools/test-station generate`、启动测试站、`pnpm test:station`、`xvfb-run -a pnpm test:e2e`（Electron 需要显示服务器；Playwright 安装 Chromium）。
+- 缓存：pnpm store + ffmpeg 不需要缓存；fixtures 每次生成（幂等）。
+- 超时：单 job 15 分钟；concurrency 取消旧 run。
+
+### `.github/workflows/release.yml`（tag `v*` 或手动 `workflow_dispatch`）
+- 矩阵：windows / macos / ubuntu（`ubuntu-22.04` 取得较旧 glibc 兼容性）。
+- 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never`（Windows NSIS；macOS DMG/zip（无签名则跳过 notarize，注明会触发 Gatekeeper 提示）；Linux AppImage + deb）→ `actions/upload-artifact` 上传 `dist` 产物 + `SHA256SUMS` → `gh release create` 或仅 artifact（按用户选择）。
+- 配置（electron-builder.yml 规划）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/main`、`dist/preload`、`dist/renderer`、package.json；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`（P3 制作）；macOS `hardenedRuntime: false`（无签名阶段）；Linux 目标 AppImage/deb。
+- 产物：`StreamSnifferD-Setup-x.y.z.exe`、`StreamSnifferD-x.y.z-universal.dmg`、`.AppImage`、`.deb` + `SHA256SUMS`。下载后本地不构建，直接在目标机器安装验证。
+
+## 3. 云构建下的 E2E 注意
+- Electron 在 Linux runner 需要 xvfb 与若干库（`libgtk-3-0 libnss3 libasound2 libgbm1` 等）；Playwright 的 Electron 支持可直接 `_electron.launch`。
+- 外部浏览器 CDP 场景：用 Playwright 自带 Chromium + `--remote-debugging-port` + 专用 user-data-dir，避免 runner 上没有 Chrome；Windows/macOS 上本步骤可跳过。
+- 直播/慢速用例用小参数（10–20s 内完成）；flaky 用例固定种子/确定性延迟；整体 CI < 15 分钟。
+
+## 4. 本机（平板）纪律
+- 本地只运行：`pnpm typecheck`、`pnpm lint`、单测（Vitest，纯 Node）、测试站（Node + 系统 ffmpeg），以及不依赖 Chromium 的轻量集成测试。
+- 不在本机跑：electron-builder 打包、完整 Playwright/Chromium 安装、大规模 E2E。这些由 Actions 执行，结果记录进 `PROGRESS.md` 并附运行链接/结论（不用把 CI 日志全文贴进回复）。
+- 若必须在本地验证 E2E，先确认资源并只跑单场景；未跑的场景在进度中标明「由 CI 验证」。
+
+## 5. Android 版本另案设计（不在 MVP 范围）
+
+**目标定位**：Android 上同样实现「会话内嗅探 + HLS AES-128 下载/解密/合并」，但受系统限制，实现路径与桌面不同。
+
+### 5.1 技术选型
+- **Kotlin + Jetpack Compose**（Material 3，手机/平板自适应，遵循 `android-app-design` 技能）；最低 Android 8.0（API 26），目标 API 34+。
+- 内置会话：`WebView`（系统 WebView / Chrome 内核），`WebViewClient.shouldInterceptRequest` 拦截播放列表/key/分片请求并自动附带 WebView 的 Cookie（`CookieManager`）；JS 注入桥接读取播放器已取变量（谨慎，仅用于用户授权内容）。
+- 网络：OkHttp（下载/重试/续传）；密钥/分片使用从 WebView 导入的 Cookie 头 + UA + Referer + Origin。
+- 下载/解密：OkHttp 流式 + `javax.crypto` AES/CBC/PKCS5Padding；分片写应用私有目录；前台服务（`ForegroundService` + 通知）保证后台不中断；合并用纯 Java 拼接或 MediaMuxer（MP4 remux 可用 MediaMuxer；TS 合并直接文件拼接；音频/字幕 mux 用 MediaMuxer 或 ffmpeg-kit 可选，注意 ffmpeg-kit 已停止维护与许可问题，需评估）。
+- 进度/Wi-Fi 锁/省电白名单说明；存储用应用私有目录 + 用户选择的 SAF 导出到公共目录（`MediaStore.Downloads` 或 SAF）。
+
+### 5.2 会话来源与限制
+1. **内置 WebView（主路径）**：应用内打开目标页登录/播放；拦截请求 URL/头/响应体（`shouldInterceptRequest` 能读 response stream，但 `WebResourceRequest` 的头/方法在部分 WebView 版本有差异，需实测）。WebView 的 Cookie 可通过 `CookieManager.getCookie(url)` 获取并按域发送。
+2. **外部浏览器**：Android 无通用 CDP 接入；无法附加到 Chrome app。替代：用户分享链接到本应用（Intent 接收），或通过本地 VPN 代理（`VpnService`）抓包——需要 MITM CA 与用户显式授权，安全与隐私成本高，仅设计不作 MVP；非 root 下没有其它可靠路径。
+3. **手动导入**（兜底）：粘贴 m3u8 URL + Cookie/Referer/UA + 手动 key（Base64/Hex/文件）。
+4. 与桌面一致：不提供 DRM 绕过；遇到非 AES-128/非 identity KEYFORMAT 停止并说明。移动网络下分片 32 并发需谨慎限流（默认更保守，如 6–8）。
+
+### 5.3 阶段建议（另案）
+- A1（2–3 周）：Compose 骨架 + 内置 WebView 嗅探 + HLS 解析/AES-128 解密/合并（用同一测试站远端版）+ 队列/通知；仅 CPU/内存受限时测试。
+- A2：Cookie/手动 key UI、历史、导出 SAF、前台服务恢复；平板布局。
+- A3（可选）：VpnService 代理抓包（需独立安全评审与用户确认）或改用「分享链接到应用」的受限路径。
+- 长期：不承诺与桌面 100% 功能对等（尤其外部浏览器附加）。
+
+### 5.4 与桌面共享
+- HLS 解析、密钥格式检测、IV/轮换规则、错误码表、测试矩阵可作为跨端契约（Kotlin 重写或通过 Kotlin Multiplatform 共享纯逻辑，MVP 桌面不引入 KMP 复杂度）。
+- 测试站（`tools/test-station`）可被 Android 模拟器/真机通过局域网访问（注意绑定地址与 CORS 配置）。
+
+## 6. 许可与 NOTICE
+- 应用与代码采用 MIT 或 Apache-2.0（待用户确认；MIT 简单）。
+- 依赖许可：Electron（MIT）、React（MIT）、hls.js（Apache-2.0，仅测试页）、Express（MIT）、undici（MIT）、lucide-react（ISC）、zod（MIT）。electron-builder（MIT）。
+- 若参考了任何开源项目设计思路，在 `NOTICE.md` 注明项目与用途，不复制受限代码。
