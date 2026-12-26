@@ -1,4 +1,5 @@
 import type { SessionContext } from '../../shared/types';
+import { HeaderScope } from './HeaderScope';
 import {
   TransportError,
   errorMessage,
@@ -18,34 +19,13 @@ export interface NodeTransportOptions {
   headers?: Record<string, string>;
   /** 按 URL 动态生成头（会话回放）；Cookie 会被忽略，避免误泄漏。 */
   headersFor?: (url: string) => Record<string, string>;
+  /** 按 URL 生成 Cookie 快照头（来自 HeaderScope.cookieFor）；不提供则不发送 Cookie。 */
+  cookieProvider?: (url: string) => string | undefined;
   fetchImpl?: typeof fetch;
 }
 
 export function headersForSessionUrl(session: SessionContext, url: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  if (session.userAgent) result['User-Agent'] = session.userAgent;
-  if (session.pageUrl) {
-    result['Referer'] = session.pageUrl;
-    try {
-      result['Origin'] = new URL(session.pageUrl).origin;
-    } catch {
-      // 页面地址非法时忽略 Origin
-    }
-  }
-  let host: string | undefined;
-  try {
-    host = new URL(url).hostname.toLowerCase();
-  } catch {
-    return result;
-  }
-  const forHost = session.hostHeaders[host] ?? session.hostHeaders[host.toLowerCase()] ?? session.hostHeaders[host.toUpperCase()];
-  if (forHost) {
-    for (const [name, value] of Object.entries(forHost)) {
-      if (name.toLowerCase() === 'cookie') continue;
-      result[name] = value;
-    }
-  }
-  return result;
+  return new HeaderScope({ session }).headersFor(url);
 }
 
 /**
@@ -75,6 +55,12 @@ export class NodeTransport implements SessionTransport {
       for (const [name, value] of Object.entries(this.options.headersFor(url))) {
         if (name.toLowerCase() === 'cookie') continue;
         headers[name] = value;
+      }
+    }
+    if (this.options.cookieProvider) {
+      const cookie = this.options.cookieProvider(url);
+      if (cookie && !Object.keys(headers).some((name) => name.toLowerCase() === 'cookie')) {
+        headers['Cookie'] = cookie;
       }
     }
     for (const [name, value] of Object.entries(requestOptions.headers ?? {})) {

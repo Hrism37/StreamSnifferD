@@ -1,6 +1,15 @@
 import { Radar, ShieldCheck } from 'lucide-react';
+import { BrowserToolbar } from './BrowserToolbar';
 
-export function App() {
+function isBrowserView(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('view') === 'browser';
+  } catch {
+    return false;
+  }
+}
+
+function Landing() {
   return (
     <div className="shell">
       <header className="topbar">
@@ -17,6 +26,17 @@ export function App() {
             内置 Chromium 会话浏览器为主路径，支持附加 Chrome / Edge / Yandex，仅支持
             AES-128，不提供 DRM 或付费墙绕过。
           </p>
+          <button
+            className="primary-btn"
+            type="button"
+            onClick={() => {
+              void window.streamsniffer.sniff.openEmbeddedBrowser().catch((error: unknown) => {
+                console.error('[sniff] 打开会话浏览器失败：', error);
+              });
+            }}
+          >
+            打开会话浏览器
+          </button>
         </section>
         <section className="cards">
           <article className="card">
@@ -34,4 +54,8 @@ export function App() {
       </main>
     </div>
   );
+}
+
+export function App() {
+  return isBrowserView() ? <BrowserToolbar /> : <Landing />;
 }

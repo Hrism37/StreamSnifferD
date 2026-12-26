@@ -35,3 +35,9 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Install E2E browser dependencies
+        run: |
+          sudo apt-get install -y xvfb
+          pnpm exec playwright install --with-deps chromium
+      - name: E2E (Electron embedded browser)
+        run: xvfb-run -a pnpm test:e2e
