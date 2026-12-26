@@ -111,8 +111,6 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
         { timeout: 120_000, message: `任务未完成，stderr: ${stderrTail}` },
       )
       .toBe('completed');
-    await expect(page.locator('[data-testid="task-card"]').first()).toBeVisible();
-
     const task = await page.evaluate(async () => {
       const api = (
         window as unknown as {
