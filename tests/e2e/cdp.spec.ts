@@ -71,6 +71,7 @@ for (const scenario of ['public', 'base64', 'hex', 'rotation', 'cookie', 'refere
       [
         `--remote-debugging-port=${port}`,
         `--user-data-dir=${userDataDir}`,
+        '--headless=new',
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--no-first-run',

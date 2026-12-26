@@ -163,7 +163,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     await page.locator('[data-testid="add-manual-key"]').click();
     await page.locator('#key-uri').fill('*');
     await page.locator('#key-value').fill('00112233445566778899aabbccddeeff');
-    await expect(page.getByText('16 字节', { exact: false })).toBeVisible();
+    await expect(page.locator('p.field-ok', { hasText: '当前 16 字节' })).toBeVisible();
     await page.locator('[data-testid="key-save"]').click();
     await expect(page.getByText('已保存手动密钥', { exact: false })).toBeVisible({
       timeout: 15_000,
