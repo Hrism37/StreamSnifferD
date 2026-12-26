@@ -185,3 +185,76 @@ export interface DownloadTask {
   completedUnits: number;
   totalUnits: number;
 }
+
+/** 界面任务视图：在任务快照上附带派生信息（速度、ETA、可执行操作）。 */
+export interface TaskView {
+  task: DownloadTask;
+  speedBytesPerSec?: number;
+  etaSec?: number;
+  canPause: boolean;
+  canResume: boolean;
+  canCancel: boolean;
+  canRetry: boolean;
+}
+
+/** 密钥页汇总行（只含指纹，不含密钥明文）。 */
+export interface KeySummary {
+  uri: string;
+  source: KeySource;
+  available: boolean;
+  fingerprint?: string;
+  usedSegments: number;
+  fallback?: boolean;
+  error?: string;
+}
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export interface LogEntry {
+  time: string;
+  level: LogLevel;
+  module: string;
+  message: string;
+}
+
+/** IPC 操作结果：失败时给出可直接展示的中文说明。 */
+export interface OperationResult {
+  ok: boolean;
+  error?: string;
+  cancelled?: boolean;
+  message?: string;
+  path?: string;
+}
+
+export interface StartDownloadRequest {
+  candidateId: string;
+  variantIndex?: number;
+  title?: string;
+}
+
+export interface StartDownloadResult extends OperationResult {
+  taskId?: string;
+}
+
+export interface ManualImportRequest {
+  url: string;
+  referer?: string;
+  userAgent?: string;
+  cookie?: string;
+}
+
+export interface ManualImportResult extends OperationResult {
+  candidate?: MediaCandidate;
+}
+
+export type ManualKeyFormat = 'auto' | 'hex' | 'base64' | 'raw';
+
+export interface ManualKeyInput {
+  uri: string;
+  key: string;
+  format: ManualKeyFormat;
+}
+
+export interface ManualKeyResult extends OperationResult {
+  fingerprint?: string;
+}

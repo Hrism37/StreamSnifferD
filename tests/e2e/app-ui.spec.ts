@@ -1,0 +1,189 @@
+import { _electron as electron, expect, test } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expectedOutput } from './expected-output';
+
+const repoRoot = resolve(__dirname, '../..');
+const fixturesDir = join(repoRoot, 'tools', 'test-station', 'fixtures');
+const stationUrl = 'http://127.0.0.1:8686';
+
+function childEnv(extra: Record<string, string>): Record<string, string> {
+  const base: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (typeof value === 'string') base[key] = value;
+  }
+  return { ...base, ...extra };
+}
+
+interface TaskSummary {
+  status: string;
+  outputPath?: string | null;
+}
+
+test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 → 各页面 → 手动导入/密钥', async () => {
+  const workDir = mkdtempSync(join(tmpdir(), 'ssd-e2e-appui-'));
+  const userDataDir = join(workDir, 'user-data');
+  const outputDir = join(workDir, 'out');
+  mkdirSync(userDataDir, { recursive: true });
+  mkdirSync(outputDir, { recursive: true });
+
+  let stderrTail = '';
+  const app = await electron.launch({
+    args: [repoRoot],
+    cwd: repoRoot,
+    env: childEnv({
+      SNIFF_USER_DATA_DIR: userDataDir,
+      SNIFF_E2E_DISABLE_GPU: '1',
+    }),
+  });
+  app.process().stderr?.on('data', (chunk: Buffer) => {
+    const text = chunk.toString();
+    stderrTail = (stderrTail + text).slice(-4000);
+    process.stderr.write(`[app-ui] ${text}`);
+  });
+
+  try {
+    const page = await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+
+    // 首次启动的合规确认
+    await expect(page.locator('[data-testid="accept-compliance"]')).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.locator('[data-testid="accept-compliance"]').click();
+    await expect(page.locator('[data-testid="accept-compliance"]')).toBeHidden();
+    await expect(page.getByRole('heading', { name: '嗅探' })).toBeVisible();
+
+    // 测试用输出目录（避免写入真实下载目录）
+    await page.evaluate(async (dir) => {
+      const api = (
+        window as unknown as {
+          streamsniffer: { settings: { update(patch: unknown): Promise<unknown> } };
+        }
+      ).streamsniffer;
+      await api.settings.update({ downloads: { outputDir: dir } });
+    }, outputDir);
+
+    // 打开内置会话浏览器并访问测试站 public 播放页
+    const browserWindowPromise = app.waitForEvent('window');
+    await page.locator('[data-testid="open-session"]').click();
+    const browserWindow = await browserWindowPromise;
+    await browserWindow.waitForLoadState('domcontentloaded');
+    const address = browserWindow.locator('input[aria-label="地址"]');
+    await address.waitFor({ state: 'visible', timeout: 30_000 });
+    await address.fill(`${stationUrl}/player?case=public`);
+    await address.press('Enter');
+
+    // 等待 hls.js 拉取播放列表并被嗅探为候选
+    const playlistCard = page
+      .locator('[data-testid="candidate-card"]')
+      .filter({ hasText: '/hls/public/index.m3u8' })
+      .first();
+    await expect(playlistCard).toBeVisible({ timeout: 60_000 });
+    await expect(playlistCard.getByRole('button', { name: '下载' })).toBeVisible();
+    await playlistCard.getByRole('button', { name: '下载' }).click();
+
+    // 自动跳到队列页并完成下载
+    await expect(page.getByRole('heading', { name: '下载队列' })).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(async () => {
+            const api = (
+              window as unknown as {
+                streamsniffer: {
+                  tasks: { list(): Promise<Array<{ status: string }>> };
+                };
+              }
+            ).streamsniffer;
+            const tasks = await api.tasks.list();
+            return tasks[0]?.status ?? 'none';
+          }),
+        { timeout: 120_000, message: `任务未完成，stderr: ${stderrTail}` },
+      )
+      .toBe('completed');
+    await expect(page.locator('[data-testid="task-card"]').first()).toBeVisible();
+
+    const task = await page.evaluate(async () => {
+      const api = (
+        window as unknown as {
+          streamsniffer: {
+            tasks: { list(): Promise<Array<{ status: string; outputPath?: string | null }>> };
+          };
+        }
+      ).streamsniffer;
+      const tasks = await api.tasks.list();
+      return tasks[0] ?? null;
+    });
+    const outputPath = (task as TaskSummary | null)?.outputPath ?? '';
+    expect(outputPath, '下载任务缺少输出文件').not.toBe('');
+    expect(existsSync(outputPath)).toBe(true);
+    // 解密合并结果应与明文参考逐字节一致
+    expect(readFileSync(outputPath)).toEqual(expectedOutput('public', fixturesDir));
+    const probe = spawnSync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'format=format_name,duration:stream=codec_name,codec_type',
+        '-of',
+        'json',
+        outputPath,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(probe.status, `ffprobe 失败：${probe.stderr}`).toBe(0);
+    expect(probe.stdout).toContain('"codec_type": "video"');
+
+    // 历史页显示完成的任务
+    await page.locator('[data-testid="nav-history"]').click();
+    await expect(page.getByRole('heading', { name: '历史' })).toBeVisible();
+    await expect(page.locator('[data-testid="history-card"]').first()).toBeVisible();
+
+    // 密钥页显示自动观察到的密钥
+    await page.locator('[data-testid="nav-keys"]').click();
+    await expect(page.getByRole('heading', { name: '密钥' })).toBeVisible();
+    await expect(page.locator('[data-testid="key-row"]').first()).toBeVisible();
+
+    // 手动输入一个 32 个十六进制字符（16 字节）的密钥
+    await page.locator('[data-testid="add-manual-key"]').click();
+    await page.locator('#key-uri').fill('*');
+    await page.locator('#key-value').fill('00112233445566778899aabbccddeeff');
+    await expect(page.getByText('16 字节', { exact: false })).toBeVisible();
+    await page.locator('[data-testid="key-save"]').click();
+    await expect(page.getByText('已保存手动密钥', { exact: false })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 诊断页：环境摘要与日志
+    await page.locator('[data-testid="nav-diagnostics"]').click();
+    await expect(page.getByRole('heading', { name: '诊断' })).toBeVisible();
+    await expect(page.locator('[data-testid="diag-summary"]')).toBeVisible();
+    await expect(page.locator('[data-testid="log-row"]').first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 设置页：切换深色主题（浅色/深色 token 生效）
+    await page.locator('[data-testid="nav-settings"]').click();
+    await expect(page.getByRole('heading', { name: '设置' })).toBeVisible();
+    await page.getByRole('button', { name: '深色', exact: true }).click();
+    await expect
+      .poll(async () => await page.evaluate(() => document.documentElement.dataset.theme))
+      .toBe('dark');
+
+    // 手动导入 m3u8
+    await page.locator('[data-testid="nav-sniff"]').click();
+    await page.locator('[data-testid="manual-import"]').click();
+    await page.locator('#manual-url').fill(`${stationUrl}/hls/public/index.m3u8`);
+    await page.locator('[data-testid="manual-import-submit"]').click();
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({
+      timeout: 20_000,
+    });
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
