@@ -1,3 +1,4 @@
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,8 +15,9 @@ import {
   nativeTheme,
   shell,
   type OpenDialogOptions,
+  type SaveDialogOptions,
 } from 'electron';
-import type { AttachCdpRequest, LaunchExternalBrowserRequest } from '../shared/api';
+import type { AttachCdpRequest, CookieFormat, LaunchExternalBrowserRequest } from '../shared/api';
 import type { AppSettingsPatch } from '../shared/settings';
 import type {
   ManualImportRequest,
@@ -25,6 +27,7 @@ import type {
   StartDownloadRequest,
 } from '../shared/types';
 import { SessionManager } from './session/SessionManager';
+import { parseCookieImport } from './session/CookieTransfer';
 import { discoverExternalBrowsers } from './session/ExternalBrowserDiscovery';
 import { SettingsStore } from './app/SettingsStore';
 import { TaskService } from './tasks/TaskService';
@@ -254,7 +257,67 @@ function registerIpc(
       ...(typeof request.cookie === 'string' && request.cookie.trim() ? { cookie: request.cookie } : {}),
     });
   });
-  ipcMain.handle('sniff:export-cookies', () => sessionManager.exportCookies());
+  ipcMain.handle('sniff:preview-cookies', (_event, raw: unknown) => {
+    if (typeof raw !== 'string') return { ok: false, error: 'Cookie 文件内容无效。' };
+    try {
+      const parsed = parseCookieImport(raw);
+      const domains = [...new Set(parsed.cookies.map((cookie) => cookie.domain))].sort();
+      return {
+        ok: true,
+        count: parsed.cookies.length,
+        skipped: parsed.skipped,
+        domains,
+        ...(parsed.userAgent ? { userAgent: parsed.userAgent } : {}),
+        ...(parsed.pageUrl ? { pageUrl: parsed.pageUrl } : {}),
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+  ipcMain.handle('sniff:export-cookies', async (_event, rawFormat: unknown) => {
+    const format: CookieFormat = rawFormat === 'netscape' ? 'netscape' : 'json';
+    const result = await sessionManager.exportCookies(format);
+    if (!result.ok || typeof result.json !== 'string') return result;
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    const extension = format === 'netscape' ? 'txt' : 'json';
+    const filename = `streamsniffer-cookies-${stamp}.${extension}`;
+    const e2eDir = process.env.SNIFF_E2E_COOKIE_EXPORT_DIR;
+    let target: string;
+    if (e2eDir) {
+      await mkdir(e2eDir, { recursive: true }).catch(() => undefined);
+      target = path.join(e2eDir, filename);
+    } else {
+      const options: SaveDialogOptions = {
+        title: '导出 Cookie',
+        defaultPath: path.join(app.getPath('downloads'), filename),
+        filters:
+          format === 'netscape'
+            ? [{ name: 'Netscape Cookie 文件', extensions: ['txt'] }]
+            : [{ name: 'JSON', extensions: ['json'] }],
+      };
+      const picked =
+        mainWindow && !mainWindow.isDestroyed()
+          ? await dialog.showSaveDialog(mainWindow, options)
+          : await dialog.showSaveDialog(options);
+      if (picked.canceled || !picked.filePath) {
+        return { ok: false, error: '已取消导出 Cookie。' };
+      }
+      target = picked.filePath;
+    }
+    try {
+      await writeFile(target, result.json, { encoding: 'utf8', mode: 0o600 });
+      if (process.platform !== 'win32') await chmod(target, 0o600).catch(() => undefined);
+      return { ok: true, count: result.count, path: target };
+    } catch (error) {
+      return {
+        ok: false,
+        error: `写入 Cookie 文件失败：${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  });
   ipcMain.handle('sniff:import-cookies', (_event, raw: unknown) => {
     if (typeof raw !== 'string') return { ok: false, error: 'Cookie 文件内容无效。' };
     return sessionManager.importCookies(raw);

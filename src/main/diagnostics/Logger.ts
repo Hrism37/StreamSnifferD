@@ -1,4 +1,5 @@
 import type { LogEntry, LogLevel } from '../../shared/types';
+import { redactSecrets } from '../../shared/redact';
 
 export interface LoggerOptions {
   capacity?: number;
@@ -50,7 +51,7 @@ export class Logger {
   }
 
   private write(level: LogLevel, module: string, message: string): void {
-    const entry: LogEntry = { time: this.now().toISOString(), level, module, message };
+    const entry: LogEntry = { time: this.now().toISOString(), level, module, message: redactSecrets(message) };
     this.entries.push(entry);
     if (this.entries.length > this.capacity) {
       this.entries.splice(0, this.entries.length - this.capacity);

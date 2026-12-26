@@ -1,4 +1,4 @@
-import type { CookieExportFile } from '../../shared/api';
+import type { CookieExportFile, CookieFormat } from '../../shared/api';
 import type { CookieRecord, SessionContext } from '../../shared/types';
 
 /** Electron CookiesSetDetails 的最小结构（避免在纯逻辑模块里依赖 electron 类型）。 */
@@ -96,6 +96,11 @@ function normalizeHostHeaders(raw: unknown): Record<string, Record<string, strin
  */
 export function parseCookieImport(text: string): ParsedCookieImport {
   if (typeof text !== 'string' || !text.trim()) throw new Error('Cookie 文件为空。');
+  const trimmed = text.trim();
+  const looksNetscape =
+    !/^[[{]/.test(trimmed) &&
+    (trimmed.startsWith('#') || trimmed.split(/\r?\n/).some((line) => (line.match(/\t/g)?.length ?? 0) >= 6));
+  if (looksNetscape) return parseNetscapeImport(text);
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -138,6 +143,45 @@ export function parseCookieImport(text: string): ParsedCookieImport {
     ...(pageUrl ? { pageUrl } : {}),
     ...(hostHeaders ? { hostHeaders } : {}),
   };
+}
+
+function parseNetscapeImport(text: string): ParsedCookieImport {
+  const map = new Map<string, CookieRecord>();
+  let skipped = 0;
+  for (const rawLine of text.split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line) continue;
+    let httpOnly = false;
+    if (line.startsWith('#HttpOnly_')) {
+      httpOnly = true;
+      line = line.slice('#HttpOnly_'.length);
+    } else if (line.startsWith('#')) {
+      continue;
+    }
+    const parts = line.split('\t');
+    if (parts.length < 7) {
+      skipped += 1;
+      continue;
+    }
+    const [domain, , path, secure, expires, name] = parts;
+    const value = parts.slice(6).join('\t');
+    const cookie = normalizeCookie({
+      name,
+      value,
+      domain,
+      path,
+      secure: secure?.trim().toUpperCase() === 'TRUE',
+      httpOnly,
+      expires: Number(expires),
+    });
+    if (!cookie) {
+      skipped += 1;
+      continue;
+    }
+    map.set(cookieKey(cookie), cookie);
+  }
+  if (map.size === 0) throw new Error('文件中没有可识别的 Cookie（需要 name/value/domain）。');
+  return { cookies: [...map.values()], skipped };
 }
 
 /** 合并 Cookie 列表：同 name/domain/path 以后者为准（忽略 domain 前导点差异）。 */
@@ -205,7 +249,9 @@ export function serializeCookies(input: {
   cookies: readonly CookieRecord[];
   session?: SessionContext;
   now?: number;
+  format?: CookieFormat;
 }): string {
+  if (input.format === 'netscape') return serializeNetscapeCookies(input.cookies);
   const { session } = input;
   const file: CookieExportFile = {
     version: 1,
@@ -228,4 +274,21 @@ export function serializeCookies(input: {
     })),
   };
   return JSON.stringify(file, null, 2);
+}
+
+/** 导出 Netscape cookies.txt：domain、includeSubdomains、path、secure、expires、name、value。 */
+export function serializeNetscapeCookies(cookies: readonly CookieRecord[]): string {
+  const lines = ['# Netscape HTTP Cookie File'];
+  for (const cookie of mergeCookies([], cookies)) {
+    const domain = cookie.domain;
+    const includeSubdomains = domain.startsWith('.') ? 'TRUE' : 'FALSE';
+    const path = cookie.path && cookie.path.startsWith('/') ? cookie.path : '/';
+    const secure = cookie.secure ? 'TRUE' : 'FALSE';
+    const expires = cookie.expires !== undefined ? String(cookie.expires) : '0';
+    const domainField = cookie.httpOnly ? `#HttpOnly_${domain}` : domain;
+    lines.push(
+      [domainField, includeSubdomains, path, secure, expires, cookie.name, cookie.value].join('\t'),
+    );
+  }
+  return lines.join('\n') + '\n';
 }

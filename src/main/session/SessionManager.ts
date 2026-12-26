@@ -6,6 +6,7 @@ import type {
   AttachCdpRequest,
   AttachCdpResult,
   BrowserState,
+  CookieFormat,
   CookieExportResult,
   CookieImportResult,
 } from '../../shared/api';
@@ -377,7 +378,7 @@ export class SessionManager {
   }
 
   /** 导出当前会话 Cookie 为 JSON 文本（附带会话 UA/页面地址/观察头）。 */
-  async exportCookies(): Promise<CookieExportResult> {
+  async exportCookies(format: CookieFormat = 'json'): Promise<CookieExportResult> {
     try {
       let cookies: CookieRecord[] = [];
       if (this.browser) {
@@ -412,7 +413,7 @@ export class SessionManager {
       return {
         ok: true,
         count: cookies.length,
-        json: serializeCookies({ cookies, ...(session ? { session } : {}) }),
+        json: serializeCookies({ cookies, ...(session ? { session } : {}), format }),
       };
     } catch (error) {
       return { ok: false, error: errorMessage(error) };

@@ -64,15 +64,28 @@ export interface CookieExportFile {
 }
 
 export interface CookieExportResult extends OperationResult {
-  /** JSON 文本（成功时始终提供，可能为 0 条 Cookie） */
+  /** 导出文本（JSON 或 Netscape；会话管理器直接返回时提供） */
   json?: string;
   count?: number;
+  /** 主进程保存到磁盘后的文件路径 */
+  path?: string;
 }
 
 export interface CookieImportResult extends OperationResult {
   imported?: number;
   skipped?: number;
 }
+
+export interface CookiePreviewResult extends OperationResult {
+  count?: number;
+  skipped?: number;
+  /** 仅列出去重后的域名（不返回 Cookie 值） */
+  domains?: string[];
+  userAgent?: string;
+  pageUrl?: string;
+}
+
+export type CookieFormat = 'json' | 'netscape';
 
 export interface SniffApi {
   listCandidates(): Promise<MediaCandidate[]>;
@@ -88,9 +101,11 @@ export interface SniffApi {
   /** 以调试端口启动 external 浏览器（已运行时直接连接），并在指定地址打开标签页 */
   launchExternalBrowser(request: LaunchExternalBrowserRequest): Promise<AttachCdpResult>;
   importManual(request: ManualImportRequest): Promise<ManualImportResult>;
-  /** 导出当前会话（浏览器/CDP/导入）的 Cookie 为 JSON 文本 */
-  exportCookies(): Promise<CookieExportResult>;
-  /** 导入 Cookie JSON（本应用导出格式 / Cookie 数组 / Playwright storageState） */
+  /** 导出当前会话（浏览器/CDP/导入）的 Cookie 为 JSON 或 Netscape 文本 */
+  exportCookies(format?: CookieFormat): Promise<CookieExportResult>;
+  /** 解析 Cookie 文本并返回数量/域名预览（不落地、不返回 Cookie 值） */
+  previewCookies(text: string): Promise<CookiePreviewResult>;
+  /** 导入 Cookie（JSON 导出格式 / 数组 / Playwright storageState / Netscape cookies.txt） */
   importCookies(json: string): Promise<CookieImportResult>;
   /** 剪贴板监听到疑似播放列表链接时触发；返回取消订阅函数 */
   onClipboardLink(listener: (url: string) => void): () => void;

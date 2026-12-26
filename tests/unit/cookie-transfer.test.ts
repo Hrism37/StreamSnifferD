@@ -4,6 +4,7 @@ import {
   mergeHostHeaders,
   parseCookieImport,
   serializeCookies,
+  serializeNetscapeCookies,
   toCdpCookieParam,
   toElectronCookie,
 } from '../../src/main/session/CookieTransfer';
@@ -184,5 +185,56 @@ describe('CookieTransfer', () => {
     expect(sessionCookie.url).toBe('http://example.com/');
     expect(sessionCookie.path).toBe('/');
     expect(sessionCookie.expirationDate).toBeUndefined();
+  });
+
+  it('serializes and parses Netscape cookies.txt including HttpOnly and session cookies', () => {
+    const text = serializeNetscapeCookies([
+      {
+        name: 'sid',
+        value: 'abc=123',
+        domain: '.example.com',
+        path: '/',
+        secure: true,
+        httpOnly: true,
+        expires: 1900000000,
+      },
+      { name: 'tmp', value: '1', domain: 'cdn.example.com', path: '/hls', secure: false },
+    ]);
+    expect(text.split('\n')[0]).toBe('# Netscape HTTP Cookie File');
+    expect(text).toContain('#HttpOnly_.example.com\tTRUE\t/\tTRUE\t1900000000\tsid\tabc=123');
+    expect(text).toContain('cdn.example.com\tFALSE\t/hls\tFALSE\t0\ttmp\t1');
+
+    const parsed = parseCookieImport(text);
+    expect(parsed.skipped).toBe(0);
+    expect(parsed.cookies).toHaveLength(2);
+    expect(parsed.cookies[0]).toMatchObject({
+      name: 'sid',
+      value: 'abc=123',
+      domain: '.example.com',
+      secure: true,
+      httpOnly: true,
+      expires: 1900000000,
+    });
+    expect(parsed.cookies[1]).toEqual({
+      name: 'tmp',
+      value: '1',
+      domain: 'cdn.example.com',
+      path: '/hls',
+    });
+  });
+
+  it('exports Netscape format through serializeCookies and rejects empty input', () => {
+    const text = serializeCookies({
+      cookies: [{ name: 'a', value: 'b', domain: 'example.com' }],
+      format: 'netscape',
+    });
+    expect(text).toContain('example.com\tFALSE\t/\tFALSE\t0\ta\tb');
+    expect(() => parseCookieImport('   ')).toThrow('Cookie 文件为空');
+    expect(() => parseCookieImport('# Netscape HTTP Cookie File\n')).toThrow('没有可识别的 Cookie');
+    const parsed = parseCookieImport(
+      '# Netscape HTTP Cookie File\n# comment\nbad-line\nexample.com\tFALSE\t/\tFALSE\t0\tn\tv\n',
+    );
+    expect(parsed.cookies).toHaveLength(1);
+    expect(parsed.skipped).toBe(1);
   });
 });

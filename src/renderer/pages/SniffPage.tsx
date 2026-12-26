@@ -41,6 +41,15 @@ interface SniffPageProps {
   onUpdateSettings: (patch: AppSettingsPatch) => Promise<void>;
 }
 
+interface PendingCookieImport {
+  text: string;
+  count: number;
+  skipped: number;
+  domains: string[];
+  userAgent?: string;
+  pageUrl?: string;
+}
+
 function copyDebugInfo(candidate: MediaCandidate, showToast: (m: string, t?: Tone) => void): void {
   const info = {
     url: candidate.url,
@@ -476,6 +485,8 @@ export function SniffPage({
   const [manualInitialUrl, setManualInitialUrl] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [cookieBusy, setCookieBusy] = useState(false);
+  const [cookieFormat, setCookieFormat] = useState<'json' | 'netscape'>('json');
+  const [pendingImport, setPendingImport] = useState<PendingCookieImport | null>(null);
   const cookieInputRef = useRef<HTMLInputElement>(null);
 
   const source = settings?.browserSource ?? 'embedded';
@@ -598,24 +609,15 @@ export function SniffPage({
   const exportCookies = (): void => {
     setCookieBusy(true);
     void window.streamsniffer.sniff
-      .exportCookies()
+      .exportCookies(cookieFormat)
       .then((result) => {
-        if (!result.ok || !result.json) {
+        if (!result.ok) {
           showToast(result.error ?? '导出 Cookie 失败。', 'bad');
           return;
         }
-        const blob = new Blob([result.json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = `streamsniffer-cookies-${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)}.json`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
         showToast(
           result.count
-            ? `已导出 ${result.count} 条 Cookie`
+            ? `已导出 ${result.count} 条 Cookie${result.path ? ` 到 ${result.path}` : ''}`
             : '已导出 Cookie 文件（当前会话没有 Cookie）',
           result.count ? 'good' : 'info',
         );
@@ -628,13 +630,42 @@ export function SniffPage({
     setCookieBusy(true);
     void file
       .text()
-      .then((text) => window.streamsniffer.sniff.importCookies(text))
+      .then(async (text) => {
+        const preview = await window.streamsniffer.sniff.previewCookies(text);
+        if (!preview.ok) {
+          showToast(preview.error ?? '无法解析 Cookie 文件。', 'bad');
+          return;
+        }
+        const count = preview.count ?? 0;
+        if (count === 0) {
+          showToast('文件中没有可导入的 Cookie。', 'info');
+          return;
+        }
+        setPendingImport({
+          text,
+          count,
+          skipped: preview.skipped ?? 0,
+          domains: preview.domains ?? [],
+          ...(preview.userAgent ? { userAgent: preview.userAgent } : {}),
+          ...(preview.pageUrl ? { pageUrl: preview.pageUrl } : {}),
+        });
+      })
+      .catch((error: unknown) => showToast(`读取 Cookie 文件失败：${errorMessage(error)}`, 'bad'))
+      .finally(() => setCookieBusy(false));
+  };
+
+  const confirmImportCookies = (): void => {
+    if (!pendingImport) return;
+    setCookieBusy(true);
+    void window.streamsniffer.sniff
+      .importCookies(pendingImport.text)
       .then((result) => {
         if (result.ok) {
           showToast(
             `已导入 ${result.imported ?? 0} 条 Cookie${result.skipped ? `，跳过 ${result.skipped} 条` : ''}`,
             'good',
           );
+          setPendingImport(null);
         } else {
           showToast(result.error ?? '导入 Cookie 失败。', 'bad');
         }
@@ -711,23 +742,33 @@ export function SniffPage({
           onClick={exportCookies}
           disabled={cookieBusy}
           dataTestId="export-cookies"
-          title="导出当前浏览器会话的 Cookie（JSON）"
+          title="导出当前浏览器会话的 Cookie 到文件（权限 0600）"
         >
           导出 Cookie
         </Button>
+        <select
+          className="select-input cookie-format-select"
+          aria-label="Cookie 导出格式"
+          data-testid="cookie-format"
+          value={cookieFormat}
+          onChange={(event) => setCookieFormat(event.target.value === 'netscape' ? 'netscape' : 'json')}
+        >
+          <option value="json">JSON</option>
+          <option value="netscape">Netscape</option>
+        </select>
         <Button
           variant="ghost"
           onClick={() => cookieInputRef.current?.click()}
           disabled={cookieBusy}
           dataTestId="import-cookies"
-          title="导入 Cookie JSON（本应用导出格式 / Cookie 数组 / Playwright storageState）"
+          title="导入 Cookie（JSON / Playwright storageState / Netscape cookies.txt）"
         >
           导入 Cookie
         </Button>
         <input
           ref={cookieInputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,.txt,application/json,text/plain"
           hidden
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -869,6 +910,45 @@ export function SniffPage({
           <p>
             这会移除当前所有嗅探结果，不会影响浏览器会话或已经开始的下载任务。确定要清空吗？
           </p>
+        </Dialog>
+      ) : null}
+
+      {pendingImport ? (
+        <Dialog
+          title="导入 Cookie 预览"
+          onClose={() => setPendingImport(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setPendingImport(null)}>
+                取消
+              </Button>
+              <Button
+                variant="primary"
+                onClick={confirmImportCookies}
+                disabled={cookieBusy}
+                dataTestId="confirm-import-cookies"
+              >
+                确认导入
+              </Button>
+            </>
+          }
+        >
+          <p>
+            共识别 <strong>{pendingImport.count}</strong> 条 Cookie
+            {pendingImport.skipped ? `，跳过 ${pendingImport.skipped} 条` : ''}。
+            导入后会应用到当前浏览器会话，仅保存在本机内存中，不会写入磁盘。
+          </p>
+          {pendingImport.domains.length ? (
+            <p className="field-hint">
+              域名（{pendingImport.domains.length} 个）：{pendingImport.domains.join('、')}
+            </p>
+          ) : null}
+          {pendingImport.userAgent ? (
+            <p className="field-hint">User-Agent：{pendingImport.userAgent}</p>
+          ) : null}
+          {pendingImport.pageUrl ? (
+            <p className="field-hint">页面地址：{pendingImport.pageUrl}</p>
+          ) : null}
         </Dialog>
       ) : null}
     </>

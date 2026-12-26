@@ -1,6 +1,14 @@
 import { _electron as electron, expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expectedOutput } from './expected-output';
@@ -26,6 +34,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
   const workDir = mkdtempSync(join(tmpdir(), 'ssd-e2e-appui-'));
   const userDataDir = join(workDir, 'user-data');
   const outputDir = join(workDir, 'out');
+  const cookieExportDir = join(workDir, 'cookie-export');
   mkdirSync(userDataDir, { recursive: true });
   mkdirSync(outputDir, { recursive: true });
 
@@ -36,6 +45,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     env: childEnv({
       SNIFF_USER_DATA_DIR: userDataDir,
       SNIFF_E2E_DISABLE_GPU: '1',
+      SNIFF_E2E_COOKIE_EXPORT_DIR: cookieExportDir,
     }),
   });
   app.process().stderr?.on('data', (chunk: Buffer) => {
@@ -194,9 +204,25 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
       timeout: 20_000,
     });
 
-    // Cookie 导出 / 导入（页面提示后通过文件输入导入一份 Cookie JSON）
+    // Cookie 导出（JSON / Netscape 到主进程，权限 0600）/ 预览后导入
     await page.locator('[data-testid="export-cookies"]').click();
     await expect(page.getByText('已导出', { exact: false })).toBeVisible({ timeout: 15_000 });
+    const jsonFiles = readdirSync(cookieExportDir).filter((name) => name.endsWith('.json'));
+    expect(jsonFiles).toHaveLength(1);
+    const jsonPath = join(cookieExportDir, jsonFiles[0] ?? '');
+    expect(JSON.parse(readFileSync(jsonPath, 'utf8')).cookies).toEqual([]);
+    if (process.platform !== 'win32') expect(statSync(jsonPath).mode & 0o777).toBe(0o600);
+
+    await page.locator('[data-testid="cookie-format"]').selectOption('netscape');
+    await page.locator('[data-testid="export-cookies"]').click();
+    await expect
+      .poll(() => readdirSync(cookieExportDir).filter((name) => name.endsWith('.txt')).length)
+      .toBe(1);
+    const txtName = readdirSync(cookieExportDir).find((name) => name.endsWith('.txt')) ?? '';
+    expect(readFileSync(join(cookieExportDir, txtName), 'utf8')).toContain(
+      '# Netscape HTTP Cookie File',
+    );
+
     await page.locator('input[type="file"][accept*="json"]').setInputFiles({
       name: 'cookies.json',
       mimeType: 'application/json',
@@ -206,6 +232,21 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
         }),
       ),
     });
+    await expect(page.getByText('导入 Cookie 预览')).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-testid="confirm-import-cookies"]').click();
+    await expect(page.getByText('已导入 1 条 Cookie', { exact: false })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+      name: 'cookies.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(
+        '# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\timported\tnetscape=1\n',
+      ),
+    });
+    await expect(page.getByText('导入 Cookie 预览')).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-testid="confirm-import-cookies"]').click();
     await expect(page.getByText('已导入 1 条 Cookie', { exact: false })).toBeVisible({
       timeout: 15_000,
     });
