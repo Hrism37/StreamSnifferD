@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mergeFiles } from '../../src/main/download/merge';
-import { checkFfmpeg, remuxToMp4 } from '../../src/main/download/remux';
+import { checkFfmpeg, remuxArgs, remuxToMp4 } from '../../src/main/download/remux';
 import type { AppError } from '../../src/shared/errors';
 
 const dirs: string[] = [];
@@ -80,5 +80,59 @@ describe('remuxToMp4', () => {
     await expect(remuxToMp4(input, out, { ffmpegPath: slow, timeoutMs: 100 })).rejects.toMatchObject({
       code: 'FFMPEG_FAILED',
     });
+  });
+});
+
+describe('remuxArgs with extra tracks', () => {
+  it('keeps the copy-only argument list when no extras are given', () => {
+    expect(remuxArgs('in.ts', 'out.mp4')).toEqual([
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      'in.ts',
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      'out.mp4',
+    ]);
+  });
+
+  it('maps a selected audio track and WebVTT subtitle into the MP4', () => {
+    const args = remuxArgs('in.ts', 'out.mp4', [
+      { kind: 'audio', path: 'audio.ts', format: 'ts' },
+      { kind: 'subtitle', path: 'subtitle.vtt', format: 'webvtt' },
+    ]);
+    expect(args).toEqual([
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      'in.ts',
+      '-i',
+      'audio.ts',
+      '-f',
+      'webvtt',
+      '-i',
+      'subtitle.vtt',
+      '-map',
+      '0:v:0',
+      '-map',
+      '1:a:0',
+      '-map',
+      '2:s:0',
+      '-c:v',
+      'copy',
+      '-c:a',
+      'copy',
+      '-c:s',
+      'mov_text',
+      '-movflags',
+      '+faststart',
+      'out.mp4',
+    ]);
   });
 });

@@ -2,10 +2,18 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { makeError } from '../../shared/errors';
 
+export interface RemuxExtraInput {
+  kind: 'audio' | 'subtitle';
+  path: string;
+  format?: 'webvtt' | 'ts' | 'mp4';
+}
+
 export interface RemuxOptions {
   ffmpegPath?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** 额外音轨 / 字幕轨输入；提供时按类型选择映射到 MP4。 */
+  extraInputs?: RemuxExtraInput[];
 }
 
 export interface RemuxResult {
@@ -18,20 +26,45 @@ export interface RemuxResult {
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_STDERR = 8192;
 
-export function remuxArgs(inputPath: string, outputPath: string): string[] {
-  return [
+export function remuxArgs(inputPath: string, outputPath: string, extraInputs: RemuxExtraInput[] = []): string[] {
+  if (extraInputs.length === 0) {
+    return [
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      inputPath,
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      outputPath,
+    ];
+  }
+  const args = [
     '-y',
     '-hide_banner',
     '-loglevel',
     'error',
     '-i',
     inputPath,
-    '-c',
-    'copy',
-    '-movflags',
-    '+faststart',
-    outputPath,
   ];
+  for (const extra of extraInputs) {
+    if (extra.kind === 'subtitle' && extra.format === 'webvtt') args.push('-f', 'webvtt');
+    args.push('-i', extra.path);
+  }
+  const audioIndex = extraInputs.findIndex((extra) => extra.kind === 'audio');
+  const subtitleIndex = extraInputs.findIndex((extra) => extra.kind === 'subtitle');
+  args.push('-map', '0:v:0');
+  if (audioIndex >= 0) args.push('-map', `${audioIndex + 1}:a:0`);
+  else args.push('-map', '0:a?');
+  if (subtitleIndex >= 0) args.push('-map', `${subtitleIndex + 1}:s:0`);
+  args.push('-c:v', 'copy');
+  if (audioIndex >= 0) args.push('-c:a', 'copy');
+  if (subtitleIndex >= 0) args.push('-c:s', 'mov_text');
+  args.push('-movflags', '+faststart', outputPath);
+  return args;
 }
 
 /** 探测 ffmpeg 是否可执行（用于决定是否进行 remux）。 */
@@ -72,7 +105,7 @@ export function checkFfmpeg(ffmpegPath = 'ffmpeg', timeoutMs = 5_000): Promise<b
 export function remuxToMp4(inputPath: string, outputPath: string, options: RemuxOptions = {}): Promise<RemuxResult> {
   const ffmpegPath = options.ffmpegPath ?? 'ffmpeg';
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const args = remuxArgs(inputPath, outputPath);
+  const args = remuxArgs(inputPath, outputPath, options.extraInputs ?? []);
   const startedAt = Date.now();
 
   return new Promise((resolve, reject) => {

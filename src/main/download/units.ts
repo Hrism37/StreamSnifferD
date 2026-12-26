@@ -2,6 +2,19 @@ import type { ByteRange, KeyInfo, MediaPlaylist } from '../../shared/types';
 
 export type UnitKind = 'init' | 'segment';
 
+/** 分片 URI 的容器扩展名：fMP4 分片为 m4s，WebVTT 字幕分片保留 vtt，其余按 MPEG-TS 处理。 */
+export function segmentFileExtension(uri: string, fmp4: boolean): string {
+  if (fmp4) return 'm4s';
+  let pathname = uri.toLowerCase();
+  try {
+    pathname = new URL(uri, 'http://local.invalid').pathname.toLowerCase();
+  } catch {
+    // 保留原字符串
+  }
+  if (pathname.endsWith('.vtt') || pathname.endsWith('.webvtt')) return 'vtt';
+  return 'ts';
+}
+
 export interface DownloadUnit {
   id: string;
   kind: UnitKind;
@@ -47,7 +60,9 @@ export function buildDownloadUnits(media: MediaPlaylist): DownloadUnit[] {
       lastMapKey = null;
     }
 
-    const name = String(segment.index + 1).padStart(6, '0');
+    // 按 mediaSequence 命名：直播窗口滑动、播放列表从无 ENDLIST 变为 ENDLIST
+    // 时新分片的 ID 都不会与已下载分片冲突（窗口通常以 mediaSequence 递增）。
+    const name = String(segment.mediaSequence + 1).padStart(6, '0');
     units.push({
       id: `seg-${name}`,
       kind: 'segment',
@@ -58,7 +73,7 @@ export function buildDownloadUnits(media: MediaPlaylist): DownloadUnit[] {
       mediaSequence: segment.mediaSequence,
       segmentIndex: segment.index,
       ...(segment.discontinuity ? { discontinuity: true } : {}),
-      fileName: `seg-${name}.${map ? 'm4s' : 'ts'}`,
+      fileName: `seg-${name}.${segmentFileExtension(segment.uri, Boolean(map))}`,
     });
   }
   return units;

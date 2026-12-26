@@ -281,7 +281,7 @@ function CandidateDrawer({
   candidate: MediaCandidate;
   starting: boolean;
   onClose: () => void;
-  onDownload: (variantIndex?: number) => void;
+  onDownload: (variantIndex?: number, extra?: { audioIndex?: number; subtitleIndex?: number }) => void;
   onRemove: () => void;
   showToast: (message: string, tone?: Tone) => void;
 }) {
@@ -290,6 +290,12 @@ function CandidateDrawer({
   const media = candidate.playlist?.kind === 'media' ? candidate.playlist : null;
   const encryption = encryptionOf(candidate);
   const status = candidateStatus(candidate);
+  const [audioChoice, setAudioChoice] = useState('');
+  const [subtitleChoice, setSubtitleChoice] = useState('');
+  const extraSelection = (): { audioIndex?: number; subtitleIndex?: number } => ({
+    ...(audioChoice !== '' ? { audioIndex: Number(audioChoice) } : {}),
+    ...(subtitleChoice !== '' ? { subtitleIndex: Number(subtitleChoice) } : {}),
+  });
 
   return (
     <aside className="detail-drawer" aria-label="候选详情" data-testid="candidate-drawer">
@@ -375,7 +381,7 @@ function CandidateDrawer({
                   size="sm"
                   variant="primary"
                   disabled={starting || candidate.status !== 'parsed'}
-                  onClick={() => onDownload(index)}
+                  onClick={() => onDownload(index, extraSelection())}
                 >
                   <Play size={14} aria-hidden="true" />
                   下载此变体
@@ -385,31 +391,57 @@ function CandidateDrawer({
           </ul>
           {master.audioRenditions.length > 0 ? (
             <div className="drawer-section">
-              <h3>音频轨</h3>
-              <ul className="plain-list">
+              <label className="field">
+                <span className="field-label">音轨（合并到输出）</span>
+                <select
+                  value={audioChoice}
+                  onChange={(event) => setAudioChoice(event.target.value)}
+                  disabled={starting || candidate.status !== 'parsed'}
+                  data-testid="audio-rendition-select"
+                >
+                  <option value="">不额外合并（保留视频自带音轨）</option>
                 {master.audioRenditions.map((item, index) => (
-                  <li key={`${item.groupId}-${item.name}-${index}`}>
-                    {item.name}
-                    {item.language ? ` · ${item.language}` : ''}
-                    {item.default ? ' · 默认' : ''}
-                    {item.uri ? ` · ${item.uri}` : ''}
-                  </li>
+                    <option
+                      key={`${item.groupId}-${item.name}-${index}`}
+                      value={String(index)}
+                      disabled={!item.uri}
+                    >
+                      {item.name}
+                      {item.language ? ` · ${item.language}` : ''}
+                      {item.default ? ' · 默认' : ''}
+                      {item.uri ? '' : '（无独立地址）'}
+                    </option>
                 ))}
-              </ul>
+                </select>
+                <p className="field-hint">仅在所选清晰度的音频组中选择；直播流的独立音轨暂不支持。</p>
+              </label>
             </div>
           ) : null}
           {master.subtitleRenditions.length > 0 ? (
             <div className="drawer-section">
-              <h3>字幕轨</h3>
-              <ul className="plain-list">
+              <label className="field">
+                <span className="field-label">字幕（合并到输出）</span>
+                <select
+                  value={subtitleChoice}
+                  onChange={(event) => setSubtitleChoice(event.target.value)}
+                  disabled={starting || candidate.status !== 'parsed'}
+                  data-testid="subtitle-rendition-select"
+                >
+                  <option value="">不合并字幕</option>
                 {master.subtitleRenditions.map((item, index) => (
-                  <li key={`${item.groupId}-${item.name}-${index}`}>
-                    {item.name}
-                    {item.language ? ` · ${item.language}` : ''}
-                    {item.default ? ' · 默认' : ''}
-                  </li>
+                    <option
+                      key={`${item.groupId}-${item.name}-${index}`}
+                      value={String(index)}
+                      disabled={!item.uri}
+                    >
+                      {item.name}
+                      {item.language ? ` · ${item.language}` : ''}
+                      {item.default ? ' · 默认' : ''}
+                      {item.uri ? '' : '（无独立地址）'}
+                    </option>
                 ))}
-              </ul>
+                </select>
+              </label>
             </div>
           ) : null}
         </div>
@@ -450,7 +482,7 @@ function CandidateDrawer({
 
       <div className="detail-actions">
         {canDownloadCandidate(candidate) ? (
-          <Button variant="primary" onClick={() => onDownload()} disabled={starting}>
+          <Button variant="primary" onClick={() => onDownload(undefined, extraSelection())} disabled={starting}>
             <Download size={15} aria-hidden="true" />
             {media?.endList === false ? '录制直播' : '下载'}
           </Button>
@@ -570,12 +602,18 @@ export function SniffPage({
     void run();
   }, [settings?.cdpPort, showToast, source]);
 
-  const startDownload = (candidate: MediaCandidate, variantIndex?: number): void => {
+  const startDownload = (
+    candidate: MediaCandidate,
+    variantIndex?: number,
+    extra?: { audioIndex?: number; subtitleIndex?: number },
+  ): void => {
     setStartingId(candidate.id);
     void window.streamsniffer.tasks
       .start({
         candidateId: candidate.id,
         ...(variantIndex !== undefined ? { variantIndex } : {}),
+        ...(extra?.audioIndex !== undefined ? { audioIndex: extra.audioIndex } : {}),
+        ...(extra?.subtitleIndex !== undefined ? { subtitleIndex: extra.subtitleIndex } : {}),
       })
       .then((result) => {
         if (result.ok) {
@@ -873,10 +911,11 @@ export function SniffPage({
 
         {selected ? (
           <CandidateDrawer
+            key={selected.id}
             candidate={selected}
             starting={startingId === selected.id}
             onClose={() => setSelectedId(null)}
-            onDownload={(variantIndex) => startDownload(selected, variantIndex)}
+            onDownload={(variantIndex, extra) => startDownload(selected, variantIndex, extra)}
             onRemove={() => removeCandidate(selected)}
             showToast={showToast}
           />

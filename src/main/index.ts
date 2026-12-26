@@ -338,11 +338,17 @@ function registerIpc(
     if (typeof request.candidateId !== 'string' || !request.candidateId) {
       return { ok: false, error: '缺少候选标识。' };
     }
+    const optionalIndex = (value: unknown): number | undefined =>
+      typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+    const audioIndex = optionalIndex(request.audioIndex);
+    const subtitleIndex = optionalIndex(request.subtitleIndex);
     return tasks.startDownload({
       candidateId: request.candidateId,
       ...(typeof request.variantIndex === 'number' && Number.isFinite(request.variantIndex)
         ? { variantIndex: request.variantIndex }
         : {}),
+      ...(audioIndex !== undefined ? { audioIndex } : {}),
+      ...(subtitleIndex !== undefined ? { subtitleIndex } : {}),
       ...(typeof request.title === 'string' && request.title.trim() ? { title: request.title } : {}),
     });
   });

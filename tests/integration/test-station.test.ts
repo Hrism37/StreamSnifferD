@@ -247,21 +247,26 @@ describe('test-station 端到端下载（真实 HTTP + 真实解密）', () => {
     expect(await readFile(task.outputPath!)).toEqual(Buffer.concat(expectedParts));
   });
 
-  it('live：缺少 ENDLIST 的播放列表被引擎拒绝（PLAYLIST_UNSUPPORTED）', async () => {
+  it('live：无 ENDLIST 的播放列表按最长录制时长结束后保存已下载分片', async () => {
     workDir = await mkdtemp(join(tmpdir(), 'ssd-live-'));
     const transport = makeTransport();
     const url = `${baseUrl}/hls/live/index.m3u8`;
     const media = await fetchPlaylist(transport, url);
     expect(media.endList).toBe(false);
     const engine = new DownloadEngine({ transport, keyManager: new KeyManager({ transport }) });
-    await expect(
-      engine.startTask({
-        playlistUrl: url,
-        media,
-        workDir: join(workDir, 'live'),
-        outputBasePath: join(workDir, 'live-out'),
-      }),
-    ).rejects.toMatchObject({ code: 'PLAYLIST_UNSUPPORTED' });
+    const task = await engine.startTask({
+      playlistUrl: url,
+      media,
+      workDir: join(workDir, 'live'),
+      outputBasePath: join(workDir, 'live-out'),
+      settings: { liveMaxDurationSec: 1, livePollIntervalMs: 50, ffmpegEnabled: false },
+    });
+    expect(task.status).toBe('completed');
+    expect(task.warnings).toContainEqual(expect.objectContaining({ code: 'LIVE_DURATION_LIMIT' }));
+    const parts = await Promise.all(
+      [0, 1].map((index) => readFile(join(fixtures, 'plain', `seg${String(index).padStart(3, '0')}.ts`))),
+    );
+    expect(await readFile(task.outputPath!)).toEqual(Buffer.concat(parts));
   });
 
   it('DRM：SAMPLE-AES 播放列表带 DRM 信息，引擎拒绝（DRM_DETECTED）', async () => {
@@ -325,4 +330,66 @@ describe('test-station 端到端下载（真实 HTTP + 真实解密）', () => {
     expect(task.status).toBe('completed');
     expect(task.units.every((u) => u.status === 'done')).toBe(true);
   }, 20_000);
+
+  it('master：选择音轨与字幕并经 ffmpeg 合并为 MP4（ffprobe 验证三条流）', async () => {
+    workDir = await mkdtemp(join(tmpdir(), 'ssd-multi-'));
+    const transport = makeTransport();
+    const masterUrl = `${baseUrl}/hls/master/index.m3u8`;
+    const response = await transport.request(masterUrl);
+    expect(response.status).toBe(200);
+    const master = parsePlaylist(
+      (await readResponseBuffer(response)).toString('utf8'),
+      masterUrl,
+    );
+    if (master.kind !== 'master') throw new Error('expected a master playlist');
+    const variant = master.variants[0]!;
+    const audioRendition = master.audioRenditions[0]!;
+    const subtitleRendition = master.subtitleRenditions[0]!;
+    expect(audioRendition.uri).toBeTruthy();
+    expect(subtitleRendition.uri).toBeTruthy();
+    const media = await fetchPlaylist(transport, variant.uri);
+    const audioMedia = await fetchPlaylist(transport, new URL(audioRendition.uri!, masterUrl).toString());
+    const subtitleMedia = await fetchPlaylist(
+      transport,
+      new URL(subtitleRendition.uri!, masterUrl).toString(),
+    );
+    const engine = new DownloadEngine({
+      transport,
+      keyManager: new KeyManager({ transport }),
+      settings: {
+        concurrency: 2,
+        retries: 2,
+        backoffBaseMs: 1,
+        timeoutMs: 3000,
+        idleTimeoutMs: 3000,
+        ffmpegEnabled: true,
+      },
+    });
+    const task = await engine.startTask({
+      playlistUrl: variant.uri,
+      media,
+      extraTracks: [
+        { kind: 'audio', playlist: audioMedia },
+        { kind: 'subtitle', playlist: subtitleMedia },
+      ],
+      workDir: join(workDir, 'master'),
+      outputBasePath: join(workDir, 'master-out'),
+      title: 'master',
+    });
+    expect(task.status).toBe('completed');
+    expect(task.outputPath?.endsWith('.mp4')).toBe(true);
+    const probe = spawnSync(
+      'ffprobe',
+      ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', task.outputPath!],
+      { encoding: 'utf8' },
+    );
+    expect(probe.status, probe.stderr).toBe(0);
+    const types = probe.stdout
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    expect(types).toContain('video');
+    expect(types).toContain('audio');
+    expect(types).toContain('subtitle');
+  }, 60_000);
 });

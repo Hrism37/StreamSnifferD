@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'FFMPEG_MISSING'
   | 'FFMPEG_FAILED'
   | 'LIVE_PLAYLIST_CHANGED'
+  | 'LIVE_DURATION_LIMIT'
   | 'TASK_CANCELED'
   | 'INTERNAL';
 
