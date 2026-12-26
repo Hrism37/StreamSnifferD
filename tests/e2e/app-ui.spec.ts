@@ -67,7 +67,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
           };
         }
       ).streamsniffer;
-      return await api.settings.update({ downloads: { outputDir: dir } });
+      return await api.settings.update({ downloads: { outputDir: dir, ffmpegEnabled: false } });
     }, outputDir);
     expect(updateResult.ok, updateResult.error ?? '').toBe(true);
 
