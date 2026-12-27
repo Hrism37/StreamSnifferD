@@ -179,6 +179,6 @@ jobs:
           else
             gh release create "$REF" --repo "$GITHUB_REPOSITORY" \
               --title "StreamSnifferD $REF" \
-              --notes "Cloud-built artifacts: Windows NSIS, macOS universal DMG/zip, Linux AppImage/deb, each with SHA256SUMS, plus Android APK. Windows installer and app are signed with a self-signed certificate (CN=Hrism37, public cert build/StreamSnifferD-CodeSigning.crt; trust it manually to remove the warning). macOS build is ad-hoc signed and not notarized; Linux is unsigned. Android APK is debug-signed unless ANDROID_KEYSTORE_BASE64 is configured. See docs/08-cloud-build-and-android.md." \
+              --notes "Cloud-built artifacts: Windows NSIS, macOS universal DMG/zip, Linux AppImage/deb, each with SHA256SUMS, plus Android APK. Windows installer and app are signed with a self-signed certificate (CN=Hrism37, public cert build/StreamSnifferD-CodeSigning.crt; trust it manually to remove the warning). macOS build is ad-hoc signed and not notarized; Linux is unsigned. Android APK is signed with the project release keystore (RSA-2048, self-signed, non-play-store distribution) unless ANDROID_KEYSTORE_BASE64 is missing. See docs/08-cloud-build-and-android.md." \
               dist/*/*
           fi
