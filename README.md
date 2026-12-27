@@ -2,7 +2,7 @@
 
 类 IDM 的独立媒体嗅探下载器（桌面 Electron + Android 原生）：内置浏览器会话嗅探 / 附加外部 Chromium（CDP）/ 可选代理抓包，专门解决「浏览器能播，外部下载器拿不到密钥或被鉴权拒绝」的 HLS 问题。
 
-> 当前阶段：**桌面 P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿；三平台云打包产物已生成，Linux 15s 启动 smoke 通过）**；**Android 原生 MVP 已完成（Kotlin + Compose，WebView 嗅探 + HLS AES-128 下载解密合并 + 前台服务，由 Android CI 云端构建 APK）**。逐项状态见 `PROGRESS.md`。
+> 当前阶段：**桌面 P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿；三平台云打包产物已生成，Linux 15s 启动 smoke 通过）**；**Android 原生 MVP 已完成并产出签名 APK（v0.1.0，RSA-2048 v2 签名，包名 com.streamsnifferd.app，minSdk 26 / targetSdk 34；GitHub Actions Artifacts `streamsnifferd-android` 可下载，本地交付副本 `android/StreamSnifferD-v0.1.0-android.apk`）**。逐项状态见 `PROGRESS.md`。
 > 仓库：`https://github.com/Hrism37/StreamSnifferD`（通过 `gh api` 推送，GitHub Actions 云构建；本地不跑大编译）。
 
 ## 合规声明（硬边界）

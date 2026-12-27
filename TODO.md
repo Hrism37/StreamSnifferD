@@ -16,7 +16,9 @@
 - [x] 修复 DownloadCenter pause→resume 竞态（join 旧 job 再启动 + CoroutineStart.LAZY）
 - [x] 推送 main → Android CI 真实构建（本机无 Android SDK，不在本地编译）；修复 DownloadService flags 变量遮蔽与 IV 测试期望长度，run 52054067042 验证中
 - [x] 生成 Android release 签名 keystore 并配置 GitHub secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD；alias `streamsnifferd`）
-- [ ] 打 tag 触发 release 产出 APK；下载 APK 核对签名与结构；尽量在真机/模拟器验证 WebView 嗅探 + 下载
+- [x] 打 tag v0.1.0 触发 Release 产出 APK；下载 APK 核对签名与结构（v2 RSA-2048，证书 SHA-256 6a6aa615…；APK SHA-256 3cceb6aa…）；已放到手机交付目录
+- [ ] GitHub Release 页面待 macOS job 完成后由 release job 发布（APK 已可从 Artifacts 下载）
+- [ ] 真机/模拟器验证 WebView 嗅探 + 下载（需用户安装 APK 后确认）
 - [x] 更新文档（README / PROGRESS / PLAN / docs/08）为 Android 当前状态与已知限制（DASH/fMP4/直播/独立音轨字幕/DRM 不支持）；NOTICE 待补 Android 依赖许可
 - [ ] 同步交付物到 `/storage/emulated/0/DSH/StreamSnifferD`
 

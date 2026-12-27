@@ -14,7 +14,7 @@
 | P3 | Electron 壳 + 完整 UI（嗅探、队列、密钥、诊断、设置）+ 托盘/剪贴板/记录 | `[x]` 完成：六页面 UI + 外壳 + 任务服务/诊断/设置/托盘/剪贴板；CI run 51942332358 全流程 E2E 通过 |
 | P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[x]` 功能完成：发现/启动 + Cookie + 32 并发 + 多轨/字幕/直播 + E2E + 三平台云打包；CI run 52042762709 全绿（checks + embedded + cdp + app-ui）；release run 52044055317 Windows/macOS/Linux 三平台打包全部成功，Linux 15s 启动 smoke 通过 |
 | P5 | 可选本地代理抓包（默认关闭） | `[~]` 仅设计（非 MVP 实现） |
-| A | Android 原生版（Kotlin + Compose） | `[~]` MVP 代码完成并推送，云端构建/签名/真机验证进行中（见下方 A 子项） |
+| A | Android 原生版（Kotlin + Compose） | `[~]` MVP 代码完成、Android CI 与签名 APK 云端构建验证通过；真机验证待用户安装（见下方 A 子项） |
 
 ### P0 子项
 - [x] 六项设计输出：架构与模块 / 会话桥接对比 / 密钥流程图 / MVP 计划 / 测试站 / 风险合规
@@ -110,7 +110,7 @@
 - [x] CI：`.github/workflows/android.yml`（testDebugUnitTest + debug APK）、`release.yml` android job（release APK + 重命名）；子代理编写，YAML 经 python 校验
 - [x] 签名 keystore 生成并配置 GitHub secrets：ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD（本机备份 `/root/.streamsnifferd-signing/android-release.jks`，权限 600；alias `streamsnifferd`，密码文件同目录 `android-release-password.txt`）
 - [x] 云端构建验证：Android CI run 52054067042（9716611）成功（build job：`testDebugUnitTest` 44 tests 全过 + `assembleDebug` 成功）；桌面 CI run 52054067022 三路 E2E 全绿
-- [x] 打 tag v0.1.0（本地 6494a81 / 远端 main bd25680 同树）触发 Release run 52054484585；Android job 12:07:35 成功，artifact `streamsnifferd-android` 6603512 bytes（zip）/ `app-release.apk` 7000610 bytes
+- [x] 打 tag v0.1.0（本地 6494a81 / 远端 main bd25680 同树）触发 Release run 52054484585；Android job 12:07:35 成功，artifact `streamsnifferd-android` 6603512 bytes（zip）/ `app-release.apk` 7000610 bytes；win/linux artifact 也已上传，macOS job 排队中（GitHub Release 由 release job 在全部构建完成后发布）
 - [x] APK 核对：`aapt dump badging` 包名 com.streamsnifferd.app、versionName 0.1.0、versionCode 1、compileSdk 35、minSdk 26、targetSdk 34；`apksigner verify --print-certs` 通过 v2 签名（v1/v3 false）、Signer DN `CN=StreamSnifferD, OU=Android, O=Hrism37, C=CN`、证书 SHA-256 `6a6aa615f941591631e70c88f738f9c13a58578d83ef8b4388ea0690e259ec46` 与本地 keystore 一致（RSA 2048）；APK SHA-256 `3cceb6aa8941c801ce838e08793412033d70e0782a68f67546a679a308f556fa`；已复制到 `/storage/emulated/0/DSH/StreamSnifferD/android/StreamSnifferD-v0.1.0-android.apk`
 - [ ] 真机/模拟器验证 WebView 嗅探 + 下载流程
 - [ ] 更新 README / PROGRESS / PLAN / docs/08 / TODO 的 Android 状态并同步到 `/storage/emulated/0/DSH/StreamSnifferD`
