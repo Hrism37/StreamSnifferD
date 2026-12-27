@@ -5,7 +5,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebChromeClient.CustomViewCallback
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -13,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -115,10 +120,25 @@ fun StreamSnifferAppRoot() {
         showMessage("已加入下载队列，可在“下载”页查看进度。")
     }
 
-    val webView = remember { createSnifferWebView(context) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
+    val fullscreenController = remember { FullscreenController(context as? Activity) }
+    val webView = remember {
+        createSnifferWebView(
+            context = context,
+            onNavigationState = { back, forward ->
+                canGoBack = back
+                canGoForward = forward
+            },
+            onShowFullscreen = { view, callback -> fullscreenController.show(view, callback) },
+            onHideFullscreen = { fullscreenController.hide() },
+        )
+    }
 
     BackHandler(enabled = tab == MainTab.SNIFF) {
-        if (webView.canGoBack()) {
+        if (fullscreenController.isFullscreen) {
+            fullscreenController.hide()
+        } else if (webView.canGoBack()) {
             webView.goBack()
         } else {
             (context as? Activity)?.finish()
@@ -212,6 +232,10 @@ fun StreamSnifferAppRoot() {
                             candidates = candidates,
                             pageUrl = pageUrl,
                             enabled = tab == MainTab.SNIFF,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onGoBack = { webView.goBack() },
+                            onGoForward = { webView.goForward() },
                             onDownload = { candidate ->
                                 if (candidate.variants.isEmpty()) {
                                     enqueueDownload(candidate)
@@ -273,7 +297,12 @@ private fun variantLabel(variant: HlsVariant): String {
     return if (bandwidth != null) "$resolution · $bandwidth" else resolution
 }
 
-private fun createSnifferWebView(context: Context): WebView =
+private fun createSnifferWebView(
+    context: Context,
+    onNavigationState: (Boolean, Boolean) -> Unit,
+    onShowFullscreen: (View, CustomViewCallback?) -> Unit,
+    onHideFullscreen: () -> Unit,
+): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -283,6 +312,7 @@ private fun createSnifferWebView(context: Context): WebView =
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 request ?: return null
@@ -299,10 +329,73 @@ private fun createSnifferWebView(context: Context): WebView =
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 SnifferCenter.onPageChanged(url)
+                onNavigationState(view?.canGoBack() == true, view?.canGoForward() == true)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                SnifferCenter.onPageChanged(url)
+                onNavigationState(view?.canGoBack() == true, view?.canGoForward() == true)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                SnifferCenter.onPageChanged(url)
+                onNavigationState(view?.canGoBack() == true, view?.canGoForward() == true)
             }
         }
-        webChromeClient = WebChromeClient()
+        webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view != null) onShowFullscreen(view, callback)
+            }
+
+            override fun onHideCustomView() {
+                onHideFullscreen()
+            }
+        }
     }
+
+/** 承载 WebChromeClient 的全屏视频视图；挂到 Activity 内容根上，退出时移除并回调 WebView。 */
+private class FullscreenController(private val activity: Activity?) {
+    private var container: FrameLayout? = null
+    private var callback: CustomViewCallback? = null
+
+    val isFullscreen: Boolean get() = container != null
+
+    fun show(view: View, callback: CustomViewCallback?) {
+        val target = activity ?: return
+        if (container != null) {
+            callback?.onCustomViewHidden()
+            return
+        }
+        this.callback = callback
+        val frame = FrameLayout(target).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(
+                view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+        val root = target.findViewById<ViewGroup>(android.R.id.content) ?: return
+        root.addView(
+            frame,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        container = frame
+    }
+
+    fun hide() {
+        val frame = container ?: return
+        container = null
+        (frame.parent as? ViewGroup)?.removeView(frame)
+        callback?.onCustomViewHidden()
+        callback = null
+    }
+}
 
 @Composable
 private fun ManualImportDialog(

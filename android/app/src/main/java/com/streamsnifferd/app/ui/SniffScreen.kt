@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilledTonalButton
@@ -51,6 +53,10 @@ fun SniffScreen(
     candidates: List<MediaCandidate>,
     pageUrl: String?,
     enabled: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onGoBack: () -> Unit,
+    onGoForward: () -> Unit,
     onDownload: (MediaCandidate) -> Unit,
     onMessage: (String) -> Unit,
 ) {
@@ -82,6 +88,12 @@ fun SniffScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            IconButton(onClick = onGoBack, enabled = enabled && canGoBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "后退")
+            }
+            IconButton(onClick = onGoForward, enabled = enabled && canGoForward) {
+                Icon(Icons.Default.ArrowForward, contentDescription = "前进")
+            }
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
