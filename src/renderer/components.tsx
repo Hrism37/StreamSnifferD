@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { Tone } from './format';
 
@@ -184,6 +184,8 @@ export function Dialog({
   wide?: boolean;
   dismissible?: boolean;
 }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!dismissible) return undefined;
     const onKey = (event: KeyboardEvent): void => {
@@ -193,6 +195,45 @@ export function Dialog({
     return () => window.removeEventListener('keydown', onKey);
   }, [dismissible, onClose]);
 
+  // 打开时把焦点移入对话框，Tab 在内部循环；关闭后还给原来的元素。
+  useEffect(() => {
+    const node = dialogRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusables = (): HTMLElement[] =>
+      node
+        ? Array.from(
+            node.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+        : [];
+    const first = focusables()[0];
+    (first ?? node)?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      const firstItem = items[0];
+      if (!node || !firstItem) {
+        event.preventDefault();
+        node?.focus();
+        return;
+      }
+      const lastItem = items[items.length - 1] ?? firstItem;
+      if (event.shiftKey && document.activeElement === firstItem) {
+        event.preventDefault();
+        lastItem.focus();
+      } else if (!event.shiftKey && document.activeElement === lastItem) {
+        event.preventDefault();
+        firstItem.focus();
+      }
+    };
+    node?.addEventListener('keydown', onKeyDown);
+    return () => {
+      node?.removeEventListener('keydown', onKeyDown);
+      previous?.focus();
+    };
+  }, []);
+
   return (
     <div
       className="dialog-backdrop"
@@ -201,8 +242,10 @@ export function Dialog({
       }}
     >
       <div
+        ref={dialogRef}
         className={`dialog${wide ? ' dialog-wide' : ''}`}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-label={title}
       >
