@@ -109,8 +109,10 @@
 - [x] 修复：DownloadCenter pause→resume 竞态（join 旧 job + CoroutineStart.LAZY）、DownloadService `flags` 变量遮蔽（CI run 52053247423 报错）
 - [x] CI：`.github/workflows/android.yml`（testDebugUnitTest + debug APK）、`release.yml` android job（release APK + 重命名）；子代理编写，YAML 经 python 校验
 - [x] 签名 keystore 生成并配置 GitHub secrets：ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD（本机备份 `/root/.streamsnifferd-signing/android-release.jks`，权限 600；alias `streamsnifferd`，密码文件同目录 `android-release-password.txt`）
-- [~] 云端构建验证：推送提交 `e068525` 后 Android CI run 52053506638、Release run 52053522667 运行中（等待结果）
-- [ ] 打 tag v0.1.0 生成 draft/正式 release 并下载 APK 核对签名与结构；真机/模拟器验证 WebView 嗅探 + 下载流程
+- [x] 云端构建验证：Android CI run 52054067042（9716611）成功（build job：`testDebugUnitTest` 44 tests 全过 + `assembleDebug` 成功）；桌面 CI run 52054067022 三路 E2E 全绿
+- [x] 打 tag v0.1.0（本地 6494a81 / 远端 main bd25680 同树）触发 Release run 52054484585；Android job 12:07:35 成功，artifact `streamsnifferd-android` 6603512 bytes（zip）/ `app-release.apk` 7000610 bytes
+- [x] APK 核对：`aapt dump badging` 包名 com.streamsnifferd.app、versionName 0.1.0、versionCode 1、compileSdk 35、minSdk 26、targetSdk 34；`apksigner verify --print-certs` 通过 v2 签名（v1/v3 false）、Signer DN `CN=StreamSnifferD, OU=Android, O=Hrism37, C=CN`、证书 SHA-256 `6a6aa615f941591631e70c88f738f9c13a58578d83ef8b4388ea0690e259ec46` 与本地 keystore 一致（RSA 2048）；APK SHA-256 `3cceb6aa8941c801ce838e08793412033d70e0782a68f67546a679a308f556fa`；已复制到 `/storage/emulated/0/DSH/StreamSnifferD/android/StreamSnifferD-v0.1.0-android.apk`
+- [ ] 真机/模拟器验证 WebView 嗅探 + 下载流程
 - [ ] 更新 README / PROGRESS / PLAN / docs/08 / TODO 的 Android 状态并同步到 `/storage/emulated/0/DSH/StreamSnifferD`
 
 ## 需求追踪矩阵（全量）
