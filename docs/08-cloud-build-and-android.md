@@ -35,16 +35,17 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 ### `.github/workflows/ci.yml`（每次 push / PR）
 - 实际落地为两个 job（均 `ubuntu-latest`、Node 24、ffmpeg）：
   - `checks`（timeout 20 分钟）：install → lint → typecheck → fixtures → `pnpm test`（单元 + 测试站集成）→ build。
-  - `e2e`（timeout 35 分钟，矩阵并行 `spec: [embedded, cdp, app-ui]`）：install → fixtures → build → 安装 xvfb + Playwright Chromium → `xvfb-run -a pnpm exec playwright test tests/e2e/<spec>.spec.ts`。拆并行原因：单 worker 跑 16 个 Electron E2E 超过单个 job 20 分钟上限（run 52035474171 被取消）。
+  - `e2e`（timeout 35 分钟，矩阵并行 `spec: [embedded, cdp, app-ui]`）：install → fixtures → build → 安装 xvfb + Playwright Chromium → `xvfb-run -a pnpm exec playwright test tests/e2e/<spec>.spec.ts`。拆并行原因：单 worker 跑 15 个 Electron E2E 超过单个 job 20 分钟上限（run 52035474171 被取消）。
 - 缓存：pnpm store + ffmpeg 不需要缓存；fixtures 每次生成（幂等）。
-- 超时：单 job 15 分钟；concurrency 取消旧 run。
+- 超时：`checks` 20 分钟、`e2e` 每个矩阵 job 35 分钟；concurrency 取消同一 ref 的旧 CI run。
+- 2026-12-27 验证记录：CI run 52042762709 全绿（checks + e2e embedded / cdp / app-ui）。此前 run 52037927576 的 embedded 在 iv 场景挂起是 `tests/e2e/expected-output.ts` 参考明文错误导致大 Buffer `toEqual` diff 卡死（已改为按 iv 分片解密参考 + `Buffer.equals`）；run 52042130375 的 app-ui 失败是连续手动导入产生两个同文案 Toast 触发 strict mode（断言改用 `.last()`）。
 
 ### `.github/workflows/release.yml`（tag `v*` 或手动 `workflow_dispatch`）
 - 矩阵：`windows-latest`（win）/ `macos-latest`（mac）/ `ubuntu-22.04`（linux）。
 - 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never --win|--mac|--linux` → `node scripts/checksums.mjs release <platform>` 生成 `SHA256SUMS-<platform>.txt` → Linux 用 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN=1` 对 AppImage 做 15s 启动 smoke（超时退出码 124 视为稳定存活，日志出现 FATAL 则失败）→ `actions/upload-artifact` 上传安装包与校验文件；tag 推送时另起 release job 用 `gh release create/upload` 发布到 GitHub Release（`workflow_dispatch` 只上传 Artifact）。
 - 配置（已落地 `electron-builder.yml`）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/**/*`、`dist-node/**/*`、`package.json`；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`；macOS `hardenedRuntime: false`、`identity: null`（无签名）；Linux 目标 AppImage/deb；输出目录 `release/`。
 - 产物（`artifactName: ${productName}-${version}-${os}-${arch}.${ext}`）：`StreamSnifferD-0.1.0-win-x64.exe`、`StreamSnifferD-0.1.0-mac-universal.dmg` / `.zip`、`StreamSnifferD-0.1.0-linux-x64.AppImage` / `.deb` + `SHA256SUMS-<platform>.txt`。下载后本地不构建，直接在目标机器安装验证。
-- 2026-12-27 验证记录：release run 52029511368 成功上传 `streamsnifferd-win`（125MB）/ `streamsnifferd-mac`（449MB）/ `streamsnifferd-linux`（235MB）三平台产物；本地下载 Linux 产物并核对 SHA256（deb、AppImage 均 OK），检查 deb 依赖/图标/desktop 与 `app.asar` 内含 `dist-node/main/index.js`、`dist/renderer/index.html`。本机为 Android ARM64 无法运行 x86-64 AppImage，启动 smoke 交由 release.yml 的 Linux xvfb 步骤与后续真实机器验证。
+- 2026-12-27 验证记录：release run 52029511368 成功上传 `streamsnifferd-win`（125MB）/ `streamsnifferd-mac`（449MB）/ `streamsnifferd-linux`（235MB）三平台产物；本地下载 Linux 产物并核对 SHA256（deb、AppImage 均 OK），检查 deb 依赖/图标/desktop 与 `app.asar` 内含 `dist-node/main/index.js`、`dist/renderer/index.html`。本机为 Android ARM64 无法运行 x86-64 AppImage，启动 smoke 交由 release.yml 的 Linux xvfb 步骤验证。release run 52042153911：Linux（含 15s smoke）与 Windows 成功，macOS job 排队阶段被 GitHub 取消（check-run 注释 “The job was not acquired by Runner of type hosted even after multiple attempts”，arm64 runner 容量限制）；已改脚本 `set +e` 收 timeout 的 124 退出码，重跑 run 52044055317 三平台（Windows/macOS/Linux）全部成功、Linux 15s 启动 smoke 通过。
 
 ## 3. 云构建下的 E2E 注意
 - Electron 在 Linux runner 需要 xvfb 与若干库（`libgtk-3-0 libnss3 libasound2 libgbm1` 等）；Playwright 的 Electron 支持可直接 `_electron.launch`。
