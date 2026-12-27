@@ -174,9 +174,21 @@ jobs:
         run: |
           set -euo pipefail
           REF="$GITHUB_REF_NAME"
-          mapfile -t files < <(find dist -type f -print | sort)
+          mapfile -t files < <(
+            find dist -type f \( \
+              -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \
+              -o -name '*.AppImage' -o -name '*.deb' \
+              -o -name 'SHA256SUMS-*.txt' -o -name '*.apk' \
+            \) -print | sort
+          )
           if [ "${#files[@]}" -eq 0 ]; then
             echo "dist 里没有可发布的文件" >&2
+            exit 1
+          fi
+          dup=$(for f in "${files[@]}"; do basename "$f"; done | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            echo "发布文件名重复，GitHub Release 不允许同名资产：" >&2
+            echo "$dup" >&2
             exit 1
           fi
           if gh release view "$REF" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

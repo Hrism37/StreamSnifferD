@@ -2,7 +2,7 @@
 
 类 IDM 的独立媒体嗅探下载器（桌面 Electron + Android 原生）：内置浏览器会话嗅探 / 附加外部 Chromium（CDP）/ 可选代理抓包，专门解决「浏览器能播，外部下载器拿不到密钥或被鉴权拒绝」的 HLS 问题。
 
-> 当前阶段：**桌面 P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿；三平台云打包产物已生成，Linux 15s 启动 smoke 通过）**；**Android 原生 MVP 已完成并产出签名 APK（v0.1.0，RSA-2048 v2 签名，包名 com.streamsnifferd.app，minSdk 26 / targetSdk 34；GitHub Actions Artifacts `streamsnifferd-android` 可下载，本地交付副本 `android/StreamSnifferD-v0.1.0-android.apk`）**。逐项状态见 `PROGRESS.md`。
+> 当前阶段：**桌面 P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿；三平台云打包产物已生成，Linux 15s 启动 smoke 通过）**；**Android 原生版 v0.1.1 已产出签名 APK（RSA-2048 v2 签名，包名 com.streamsnifferd.app，minSdk 26 / targetSdk 34；内置 WebView 浏览器新增后退/前进、SPA 地址同步、第三方 Cookie 与全屏视频）**。产物见 GitHub Release / Actions Artifacts `streamsnifferd-android`。逐项状态见 `PROGRESS.md`。
 > 仓库：`https://github.com/Hrism37/StreamSnifferD`（通过 `gh api` 推送，GitHub Actions 云构建；本地不跑大编译）。
 
 ## 合规声明（硬边界）
@@ -21,6 +21,14 @@
 - 系统托盘、剪贴板监听、下载队列、1–32 并发分片、断点续传、速度/进度/剩余时间。
 - 浏览器来源可切换：内置 Chromium、Chrome、Edge、Yandex、自定义 Chromium。
 - Cookie 导入/导出（Netscape cookies.txt 与 JSON）。
+
+## Android 内置浏览器用法
+
+1. 打开 App 第一页「嗅探」即为内置浏览器。顶部地址栏输入视频网站网址，点 ▶（或键盘 Go）打开。
+2. 在页面内登录并播放视频；地址栏左侧 ← → 后退/前进，刷新按钮重新加载，全屏视频按返回键退出。
+3. 播放时自动嗅探 `.m3u8` 播放列表，显示在页面下方「嗅探结果」面板；主列表会先弹清晰度选择。
+4. 点「下载」，在「下载」页看进度；完成后自动导出到 `手机存储/Download/StreamSnifferD`，也可在下载页分享。
+5. 只支持 HLS（基础 AES-128）；DASH、DRM、直播、fMP4 与独立音轨/字幕会标「不支持」。站点不直接暴露 `.m3u8` 时，用右上角「手动导入」填写播放列表链接、Referer/Cookie 兜底。
 
 ## 文档索引
 
