@@ -88,10 +88,10 @@
 - [x] 直播有限时长录制（轮询刷新、时长上限、手动停止）— run 51961849055 + 集成测试
 - [x] 多音轨 / 字幕选择与导出 — run 51961849055 + 集成 ffprobe 三流校验
 - [x] 托盘常驻、关闭到托盘、剪贴板监听、通知 — P3
-- [~] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — CI run 52035474171 因单 job 20 分钟上限被取消（embedded 单 worker 串行未跑完）；`ci.yml` 已改为 `checks` + `e2e` 三路并行矩阵（embedded / cdp / app-ui，job timeout 35 分钟），待新 run 验证
+- [~] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — CI run 52037927576：`checks`、`e2e (app-ui)`、`e2e (cdp)` 全部通过；`e2e (embedded)` 在 iv 后挂起并被 35 分钟 job 超时取消。根因：`tests/e2e/expected-output.ts` 把 `iv` 误并入 `plain` 参考明文（iv 夹具源自 320x180 独立编码，与 plain 640x360 不同），Playwright `toEqual` 对约 1MB 不同 Buffer 做逐字节 diff 导致 worker 卡死。修复：iv 改为解密 `iv/seg000.ts`、`iv/seg001.ts`（key=`keys/public.key`、IV=`0a0b0c0d0e0f1011121314151617181f`）作为参考；embedded/cdp/app-ui 的大 Buffer 比较改为 `actual.equals(expected)`（仅输出长度信息）。typecheck/lint 已过，待新 CI run 验证
 - [x] GitHub Actions CI 与云打包配置：`.github/workflows/release.yml`、`electron-builder.yml`、`build/icon.*`、`scripts/checksums.mjs`（三平台产物 + SHA256SUMS）— release 工作流 run 52029511368 成功上传 streamsnifferd-win / mac / linux 三平台产物
 - [x] 云打包产物下载与完整性：本地下载 `streamsnifferd-linux` 产物的 deb + AppImage，`sha256sum -c SHA256SUMS-linux.txt` 均 OK；deb 元数据/依赖完整，`app.asar` 可读出 `dist-node/main/index.js`、`dist/renderer/index.html` 与资源（39MB、6053 条目）。注：本机为 Android ARM64，x86-64 AppImage 无法本地启动。
-- [ ] 打包产物启动 smoke：`release.yml` 增加 Linux 下 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN` 的 15s 启动 smoke（超时 124 视为稳定存活），待下一次 release 工作流验证；Windows/macOS 启动仍需实际机器或后续 CI runner smoke。
+- [~] 打包产物启动 smoke：`release.yml` 增加 Linux 下 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN` 的 15s 启动 smoke；release run 52037949789 中 win/mac 打包成功，Linux 步骤因 `bash -e` 把 timeout 的 124 当失败提前退出（此前日志显示 AppImage 实际存活到 15s timeout）；脚本已改为 `set +e` 后读取 `code` 再判断。待下一次 release 工作流验证 Linux 产物；Windows/macOS 启动仍需实际机器或后续 CI runner smoke。
 - [ ] 用户验收场景全部通过（以 CI 报告为准）
 
 ### 可选 / 非 MVP
