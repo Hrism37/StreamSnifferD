@@ -2,11 +2,13 @@
 
 > 这是待办的**唯一持久来源**。DSH 的任务清单（todo_write）只在当前会话内保存，清空对话/新会话会丢失；
 > 每次恢复或开新会话时，先读本文件并把清单同步回 todo_write，完成一项就同步更新这里和 PROGRESS.md。
-> 最后更新：2026-12-27 10:35（+08）
+> 最后更新：2026-12-27 11:10（+08）
 
 ## 待用户决定 / 后续可选
 
-- [ ] 开源许可证选择：MIT / Apache-2.0（目前 `UNLICENSED`，用户在前置对话中说“完成后选择”）
+- [x] 开源许可证选择：MIT（2026-12-27 用户确认；已加 `LICENSE`、`package.json` license=MIT）
+- [x] 代码签名（自签名 Windows + macOS ad-hoc，2026-12-27）：见 PROGRESS P4 子项
+- [ ] 可选：受信任代码签名（需购买 Windows EV/OV 证书与 Apple Developer ID；当前自签名/ad-hoc 仍会触发系统安全提示）
 - [ ] Windows / macOS 实机安装启动验证（云打包已成功、产物已上传；CI 只做 Linux 15s xvfb smoke）
 - [ ] 可选 P5：本地代理抓包（仅设计，默认关闭，不在 MVP）
 - [ ] 可选：Android 版本（已另有设计文档，不在 MVP）

@@ -7,7 +7,7 @@
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
-| P0 | 设计文档 + 需求追踪 + 进度看板 | `[x]` 文档完成（用户已确认：风格 A · Material 3 原生、公开仓库；开源协议待完成后选择） |
+| P0 | 设计文档 + 需求追踪 + 进度看板 | `[x]` 文档完成（用户已确认：风格 A · Material 3 原生、公开仓库；开源协议 MIT） |
 | P0b | 创建 GitHub 仓库、脚手架、CI 骨架（gh api 推送） | `[x]` 完成：本地 lint/typecheck/test/build 通过，首推成功，CI 绿（run 51921250270） |
 | P1 | 测试站 + HLS 解析/AES/下载/解密/合并核心引擎（无 UI）+ 单测/集成测试 | `[x]` 完成：62 测试（7 文件，含 15 个测试站真实 HTTP 集成用例）通过，lint/typecheck 通过，CI 绿 |
 | P2 | 会话嗅探：内置 WebContentsView + CDP 观察 + 会话传输（Observe / Refetch / In-page） | `[x]` 完成：13 个单元文件 125 用例 + 9 个 E2E（embedded 3 + CDP 6）通过，CI 绿（run 51932011435） |
@@ -20,7 +20,7 @@
 - [x] 六项设计输出：架构与模块 / 会话桥接对比 / 密钥流程图 / MVP 计划 / 测试站 / 风险合规
 - [x] UI/UX 设计规范调研（android-app-design、emil-design-eng、mobile-native、multi-agent-discipline 已加载并写入 `docs/07-ui-design.md`）
 - [x] 全量需求追踪矩阵
-- [x] 用户确认：视觉风格 = A · Material 3 原生；仓库 = public（Hrism37/StreamSnifferD）；开源协议待全部完成后选择（暂 `UNLICENSED`）
+- [x] 用户确认：视觉风格 = A · Material 3 原生；仓库 = public（Hrism37/StreamSnifferD）；开源协议 MIT（2026-12-27 选定，已加 `LICENSE`、`package.json` license=MIT）
 
 ### P0b 子项
 - [x] 公开仓库 `Hrism37/StreamSnifferD`（`gh api` 创建）
@@ -91,6 +91,7 @@
 - [x] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — CI run 52042762709 全绿（checks + e2e embedded + cdp + app-ui）。修复记录：① `tests/e2e/expected-output.ts` 把 `iv` 误并入 `plain` 参考明文（iv 夹具源自 320x180 独立编码，与 plain 640x360 不同），Playwright `toEqual` 对约 1MB 不同 Buffer 做逐字节 diff 导致 worker 卡死（run 52037927576 超时）；现 iv 按 `iv/seg000.ts`、`iv/seg001.ts` 解密作参考（key=`keys/public.key`、IV=`0a0b0c0d0e0f1011121314151617181f`），大 Buffer 比较改为 `actual.equals(expected)`；② app-ui 连续手动导入产生两个同文案 Toast 触发 strict mode，toast 断言改用 `.last()`（run 52042130375 失败）；③ `ci.yml` 拆为 checks + e2e 三路矩阵，单 job 超时上限 20/35 分钟
 - [x] GitHub Actions CI 与云打包配置：`.github/workflows/release.yml`、`electron-builder.yml`、`build/icon.*`、`scripts/checksums.mjs`（三平台产物 + SHA256SUMS）— release 工作流 run 52029511368 成功上传 streamsnifferd-win / mac / linux 三平台产物
 - [x] 云打包产物下载与完整性：本地下载 `streamsnifferd-linux` 产物的 deb + AppImage，`sha256sum -c SHA256SUMS-linux.txt` 均 OK；deb 元数据/依赖完整，`app.asar` 可读出 `dist-node/main/index.js`、`dist/renderer/index.html` 与资源（39MB、6053 条目）。注：本机为 Android ARM64，x86-64 AppImage 无法本地启动。
+- [x] 代码签名（2026-12-27 用户要求）：Windows 自签名证书 CN=Hrism37（公钥 `build/StreamSnifferD-CodeSigning.crt` 随产物上传；PFX 仅存 GitHub Secrets `WINDOWS_CSC_LINK` / `WINDOWS_CSC_KEY_PASSWORD`），`release.yml` 通过 `CSC_LINK`/`CSC_KEY_PASSWORD` 签名并用 `Get-AuthenticodeSignature` 校验安装包与 `win-unpacked/StreamSnifferD.exe`；macOS `identity: "-"` ad-hoc 签名，CI 用 `codesign --verify --deep --strict` 校验。边界：自签名未受信任前 SmartScreen/UAC 仍提示未知发布者；macOS 未 Developer ID 签名、未公证，Gatekeeper 仍提示；Linux 未签名。验证 run：见下方记录。
 - [~] 打包产物启动 smoke：`release.yml` 增加了 Linux 下 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN` 的 15s 启动 smoke 步骤，release run 52044055317 三平台（Windows/macOS/Linux）打包成功且 Linux smoke 通过（exit 124 = 15s 存活）。此前 52037949789 的 `bash -e` 提前退出已修正为 `set +e`；52042153911 的 macOS job 由于 GitHub arm64 runner 容量排队被取消，重跑成功。Windows/macOS 启动 smoke 仍需实际机器或后续 CI runner 验证（当前仅确认打包成功）。
 - [ ] 用户验收场景全部通过（以 CI 报告为准）
 

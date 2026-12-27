@@ -43,7 +43,8 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 ### `.github/workflows/release.yml`（tag `v*` 或手动 `workflow_dispatch`）
 - 矩阵：`windows-latest`（win）/ `macos-latest`（mac）/ `ubuntu-22.04`（linux）。
 - 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never --win|--mac|--linux` → `node scripts/checksums.mjs release <platform>` 生成 `SHA256SUMS-<platform>.txt` → Linux 用 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN=1` 对 AppImage 做 15s 启动 smoke（超时退出码 124 视为稳定存活，日志出现 FATAL 则失败）→ `actions/upload-artifact` 上传安装包与校验文件；tag 推送时另起 release job 用 `gh release create/upload` 发布到 GitHub Release（`workflow_dispatch` 只上传 Artifact）。
-- 配置（已落地 `electron-builder.yml`）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/**/*`、`dist-node/**/*`、`package.json`；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`；macOS `hardenedRuntime: false`、`identity: null`（无签名）；Linux 目标 AppImage/deb；输出目录 `release/`。
+- 配置（已落地 `electron-builder.yml`）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/**/*`、`dist-node/**/*`、`package.json`；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`；macOS `hardenedRuntime: false`、`identity: "-"`（ad-hoc 签名）；Linux 目标 AppImage/deb；输出目录 `release/`。
+- 代码签名（2026-12-27 用户要求落地）：Windows 使用自签名证书 CN=Hrism37（有效期 10 年，至 2036-12-24；公钥证书 `build/StreamSnifferD-CodeSigning.crt` 在仓库并随产物上传），PFX 只存 GitHub Secrets `WINDOWS_CSC_LINK`（base64）/ `WINDOWS_CSC_KEY_PASSWORD`；`release.yml` 的 Package 步骤注入 `WIN_CSC_LINK`/`CSC_KEY_PASSWORD`（Win 读取 `WIN_CSC_LINK`，macOS 仅读 `CSC_LINK`，这样 mac 不会被空值影响），随后用 `Get-AuthenticodeSignature` 校验 NSIS 安装包与 `win-unpacked/StreamSnifferD.exe` 已签名且签名者 CN 为 Hrism37（自签名受信任前状态为 `UnknownError`，属正常）。macOS 用 `identity: "-"` 做 ad-hoc 签名，CI 用 `codesign --verify --deep --strict` 验证。限制：自签名未受信任仍触发 SmartScreen/UAC 提示；macOS 非 Developer ID 签名、未公证，Gatekeeper 仍提示；Linux 产物未签名。换成真实签名：把 `WINDOWS_CSC_LINK` 替换为真实 PFX；macOS 需配置 Developer ID 证书并去掉 `identity: "-"`、按需配置 notarize。
 - 产物（`artifactName: ${productName}-${version}-${os}-${arch}.${ext}`）：`StreamSnifferD-0.1.0-win-x64.exe`、`StreamSnifferD-0.1.0-mac-universal.dmg` / `.zip`、`StreamSnifferD-0.1.0-linux-x64.AppImage` / `.deb` + `SHA256SUMS-<platform>.txt`。下载后本地不构建，直接在目标机器安装验证。
 - 2026-12-27 验证记录：release run 52029511368 成功上传 `streamsnifferd-win`（125MB）/ `streamsnifferd-mac`（449MB）/ `streamsnifferd-linux`（235MB）三平台产物；本地下载 Linux 产物并核对 SHA256（deb、AppImage 均 OK），检查 deb 依赖/图标/desktop 与 `app.asar` 内含 `dist-node/main/index.js`、`dist/renderer/index.html`。本机为 Android ARM64 无法运行 x86-64 AppImage，启动 smoke 交由 release.yml 的 Linux xvfb 步骤验证。release run 52042153911：Linux（含 15s smoke）与 Windows 成功，macOS job 排队阶段被 GitHub 取消（check-run 注释 “The job was not acquired by Runner of type hosted even after multiple attempts”，arm64 runner 容量限制）；已改脚本 `set +e` 收 timeout 的 124 退出码，重跑 run 52044055317 三平台（Windows/macOS/Linux）全部成功、Linux 15s 启动 smoke 通过。
 
@@ -85,6 +86,6 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 测试站（`tools/test-station`）可被 Android 模拟器/真机通过局域网访问（注意绑定地址与 CORS 配置）。
 
 ## 6. 许可与 NOTICE
-- 应用与代码采用 MIT 或 Apache-2.0（待用户确认；MIT 简单）。
+- 应用与代码采用 MIT 许可（2026-12-27 用户确认；见仓库根 `LICENSE`，Copyright © 2026 Hrism37；`package.json` `license` 为 `MIT`）。
 - 依赖许可：Electron（MIT）、React（MIT）、hls.js（Apache-2.0，仅测试页）、Express（MIT）、undici（MIT）、lucide-react（ISC）、zod（MIT）。electron-builder（MIT）。
 - 若参考了任何开源项目设计思路，在 `NOTICE.md` 注明项目与用途，不复制受限代码。

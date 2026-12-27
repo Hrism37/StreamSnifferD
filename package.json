@@ -5,7 +5,7 @@
   "description": "StreamSnifferD — 桌面端 HLS 媒体嗅探与下载工具（仅授权内容，AES-128）",
   "main": "dist-node/main/index.js",
   "author": "Hrism37",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "packageManager": "pnpm@11.28.5",
   "scripts": {
     "dev": "vite",

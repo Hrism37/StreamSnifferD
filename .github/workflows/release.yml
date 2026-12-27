@@ -40,7 +40,33 @@ jobs:
       - name: Package
         run: pnpm exec electron-builder --publish never --${{ matrix.platform }}
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          WIN_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+      - name: Verify Windows signature
+        if: matrix.platform == 'win'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release/*.exe | Select-Object -First 1
+          if (-not $installer) { throw 'no installer found' }
+          $sig = Get-AuthenticodeSignature $installer.FullName
+          Write-Host "Installer: $($installer.Name) Status=$($sig.Status) Subject=$($sig.SignerCertificate.Subject)"
+          $appExe = Get-ChildItem release/win-unpacked/StreamSnifferD.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($appExe) {
+            $appSig = Get-AuthenticodeSignature $appExe.FullName
+            Write-Host "App exe: Status=$($appSig.Status) Subject=$($appSig.SignerCertificate.Subject)"
+            if ($appSig.Status -eq 'NotSigned') { throw 'application exe is not signed' }
+          }
+          if ($sig.Status -eq 'NotSigned') { throw 'installer is not signed' }
+          if ($sig.SignerCertificate.Subject -notmatch 'CN=Hrism37') { throw "unexpected signer: $($sig.SignerCertificate.Subject)" }
+      - name: Verify macOS signature
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=$(ls -d release/*/StreamSnifferD.app | head -1)
+          codesign -dv --verbose=2 "$APP" 2>&1
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          echo "macOS ad-hoc signature verified: $APP"
       - name: Checksums
         run: node scripts/checksums.mjs release ${{ matrix.platform }}
       - name: Linux artifact smoke (xvfb)
@@ -73,6 +99,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/SHA256SUMS-*.txt
+            build/StreamSnifferD-CodeSigning.crt
           if-no-files-found: error
           retention-days: 30
   release:
@@ -94,6 +121,6 @@ jobs:
           else
             gh release create "$REF" --repo "$GITHUB_REPOSITORY" \
               --title "StreamSnifferD $REF" \
-              --notes "Cloud-built artifacts: Windows NSIS, macOS universal DMG/zip, Linux AppImage/deb, each with SHA256SUMS. Builds are unsigned; see docs/08-cloud-build-and-android.md." \
+              --notes "Cloud-built artifacts: Windows NSIS, macOS universal DMG/zip, Linux AppImage/deb, each with SHA256SUMS. Windows installer and app are signed with a self-signed certificate (CN=Hrism37, public cert build/StreamSnifferD-CodeSigning.crt; trust it manually to remove the warning). macOS build is ad-hoc signed and not notarized; Linux is unsigned. See docs/08-cloud-build-and-android.md." \
               dist/*/*
           fi

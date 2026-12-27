@@ -68,12 +68,12 @@ pnpm station                               # 启动本地测试站（默认 8686
 ```
 
 - 重型验证由 CI 完成（`ci.yml`：`checks` + `e2e` 三路矩阵 embedded / cdp / app-ui：typecheck / lint / test / build / Playwright Electron E2E）。
-- 云打包：推送 `v*` tag 或手动触发 `Release` 工作流（`release.yml`），在 Windows/macOS/Linux 上生成安装包与 `SHA256SUMS-*.txt`；无签名产物可能触发系统安全提示；Linux 产物在 CI 内做 15s xvfb 启动 smoke。
+- 云打包：推送 `v*` tag 或手动触发 `Release` 工作流（`release.yml`），在 Windows/macOS/Linux 上生成安装包与 `SHA256SUMS-*.txt`。Windows 安装包/应用使用自签名证书（CN=Hrism37，证书 `build/StreamSnifferD-CodeSigning.crt`，随产物上传）签名，macOS 使用 ad-hoc 签名；系统仍可能提示未知发布者/未公证（需受信任付费证书或 Apple Developer ID 才能消除）；Linux 产物在 CI 内做 15s xvfb 启动 smoke。
 - 详见 `docs/08-cloud-build-and-android.md`。
 
 ## 已完成范围与已知边界
 
 - 已完成：内置 Chromium 会话嗅探、外部 Chrome/Edge/Yandex/自定义 Chromium 的 CDP 嗅探、Observe/Refetch/页面内桥接密钥与分片获取、AES-128-CBC 解密、1–32 并发、断点续传、失败重试、ffmpeg remux、多音轨/字幕合并、直播限时录制、Cookie 导入导出（JSON/Netscape、预览确认、0600、日志脱敏）、手动导入与手动密钥、托盘/剪贴板/下载记录、诊断包、主题与响应式 UI、云打包。
 - 不在 MVP 实现：P5 本地代理抓包（默认关闭，仅设计见 `docs/01-architecture.md`、`docs/02-session-bridge.md`）、Android 版本（另案设计见 `docs/08-cloud-build-and-android.md`）。
-- 许可协议：待用户最终选择（当前仓库为 `UNLICENSED`；`docs/08` 建议 MIT/Apache-2.0）。
-- 打包产物未签名；Windows/macOS 的启动 smoke 仍需真实机器或后续 CI runner 验证；Linux 的 15s smoke 已在 CI 通过。
+- 许可协议：MIT（见 `LICENSE`，Copyright © 2026 Hrism37）。
+- 代码签名边界：Windows 为自签名证书（CN=Hrism37），在系统信任该证书前 SmartScreen/UAC 仍会提示未知发布者；macOS 仅 ad-hoc 签名且未公证，Gatekeeper 仍提示未识别开发者；Linux 未签名。消除提示需购买受信任的代码签名证书 / Apple Developer ID。Windows/macOS 的启动 smoke 仍需真实机器验证；Linux 的 15s smoke 已在 CI 通过。
