@@ -1,29 +1,4 @@
-node_modules/
-dist/
-dist-node/
-coverage/
-test-results/
-playwright-report/
-*.log
-.DS_Store
-*.tsbuildinfo
-.vite/
-
-# 测试站生成的媒体夹具（由 scripts 生成，不提交）
-tools/test-station/fixtures/
-
-# 本地环境
-.env
-.env.*
-!.env.example
-
-# 本地输出
-.streamsnifferd/
-
-# electron-builder 产物
-release/
-
-# Android 构建产物 / 本地签名
+# Android 构建输出与本地签名
 android/.gradle/
 android/build/
 android/app/build/
@@ -31,3 +6,13 @@ android/local.properties
 android/.kotlin/
 *.jks
 *.keystore
+
+# 测试站生成的媒体夹具（由 tools/test-station/generate-fixtures.mjs 生成，不提交）
+tools/test-station/fixtures/
+
+# 本地环境
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
