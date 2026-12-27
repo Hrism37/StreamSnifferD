@@ -40,9 +40,10 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 
 ### `.github/workflows/release.yml`（tag `v*` 或手动 `workflow_dispatch`）
 - 矩阵：`windows-latest`（win）/ `macos-latest`（mac）/ `ubuntu-22.04`（linux）。
-- 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never --win|--mac|--linux` → `node scripts/checksums.mjs release <platform>` 生成 `SHA256SUMS-<platform>.txt` → `actions/upload-artifact` 上传安装包与校验文件；tag 推送时另起 release job 用 `gh release create/upload` 发布到 GitHub Release（`workflow_dispatch` 只上传 Artifact）。
+- 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never --win|--mac|--linux` → `node scripts/checksums.mjs release <platform>` 生成 `SHA256SUMS-<platform>.txt` → Linux 用 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN=1` 对 AppImage 做 15s 启动 smoke（超时退出码 124 视为稳定存活，日志出现 FATAL 则失败）→ `actions/upload-artifact` 上传安装包与校验文件；tag 推送时另起 release job 用 `gh release create/upload` 发布到 GitHub Release（`workflow_dispatch` 只上传 Artifact）。
 - 配置（已落地 `electron-builder.yml`）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/**/*`、`dist-node/**/*`、`package.json`；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`；macOS `hardenedRuntime: false`、`identity: null`（无签名）；Linux 目标 AppImage/deb；输出目录 `release/`。
 - 产物（`artifactName: ${productName}-${version}-${os}-${arch}.${ext}`）：`StreamSnifferD-0.1.0-win-x64.exe`、`StreamSnifferD-0.1.0-mac-universal.dmg` / `.zip`、`StreamSnifferD-0.1.0-linux-x64.AppImage` / `.deb` + `SHA256SUMS-<platform>.txt`。下载后本地不构建，直接在目标机器安装验证。
+- 2026-12-27 验证记录：release run 52029511368 成功上传 `streamsnifferd-win`（125MB）/ `streamsnifferd-mac`（449MB）/ `streamsnifferd-linux`（235MB）三平台产物；本地下载 Linux 产物并核对 SHA256（deb、AppImage 均 OK），检查 deb 依赖/图标/desktop 与 `app.asar` 内含 `dist-node/main/index.js`、`dist/renderer/index.html`。本机为 Android ARM64 无法运行 x86-64 AppImage，启动 smoke 交由 release.yml 的 Linux xvfb 步骤与后续真实机器验证。
 
 ## 3. 云构建下的 E2E 注意
 - Electron 在 Linux runner 需要 xvfb 与若干库（`libgtk-3-0 libnss3 libasound2 libgbm1` 等）；Playwright 的 Electron 支持可直接 `_electron.launch`。

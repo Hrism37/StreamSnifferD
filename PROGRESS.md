@@ -72,6 +72,15 @@
 - [x] 提示与空/错误/加载状态；复制调试信息
 - 验证：`tests/e2e/app-ui.spec.ts` 全流程（合规→内置浏览器嗅探→下载→逐字节校验+ffprobe→历史/密钥/诊断/设置/主题/手动导入/Cookie）；CI run 51942332358 通过。`[~]` 三档窗口宽度与 200% 字号全量走查未自动化。
 
+### UI 复审记录（2026-12-27，material-design-3-ui + refactoring-ui）
+- [x] token 体系：HSL 灰度 10 阶 / 主色 9 阶 / 强调色 3 阶（明写，不运行时 `color-mix`/`brightness`）、语义角色层（浅/深主题）、五档形状、间距/字号 scale、五级 elevation、控件与触控尺寸、遮罩/禁用/动效 token。
+- [x] 对比度：`--text-3` 浅色加深为 `hsl(200 7% 40%)`（surface-2 上 4.64:1），`--outline` 用 grey-600（≥3.4:1）；其余语义前景/容器均 ≥4.5:1（脚本核算）。
+- [x] 状态：hover/active/focus-visible/disabled/selected/loading/empty/error 全覆盖；hover 仅在 `(hover:hover)` 下生效；禁用 0.4 不透明度。
+- [x] 层级与组件：主/次/ghost/危险按钮；面板去掉卡片包围改为分隔线；空白/错误/警告/日志/对话框/Toast 统一 token。
+- [x] 响应式：≥1100 全侧栏；≤1099 80px rail；≤899 抽屉覆盖层；≤759 底部导航；表格横向滚动；compact 密度用 token。
+- [x] 无障碍：对话框打开焦点移入 + Tab 陷阱 + 关闭归还；`aria-label`/`aria-current`/`aria-live`；`prefers-reduced-motion` 下动画/过渡 0.01ms。
+- [x] 本地验证：typecheck、lint、17 文件 156 测试、build 全部通过；提交 `cdbc340` → 远端 `3f6a15a`。
+
 ### P4 子项
 - [x] 浏览器发现与切换（Chrome / Edge / Yandex / 自定义，启动/附加，状态 UI）— run 51942332358
 - [x] Cookie 导入导出（Netscape / JSON），安全确认、0600 与日志脱敏 — run 51943183915、51944593328
@@ -79,9 +88,10 @@
 - [x] 直播有限时长录制（轮询刷新、时长上限、手动停止）— run 51961849055 + 集成测试
 - [x] 多音轨 / 字幕选择与导出 — run 51961849055 + 集成 ffprobe 三流校验
 - [x] 托盘常驻、关闭到托盘、剪贴板监听、通知 — P3
-- [x] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — 扩展用例由 CI run 51962808888 验证中
-- [x] GitHub Actions CI 与云打包配置：`.github/workflows/release.yml`、`electron-builder.yml`、`build/icon.*`、`scripts/checksums.mjs`（三平台产物 + SHA256SUMS）— 待首次 release 工作流验证
-- [ ] 云打包产物验证（下载/启动 smoke）
+- [x] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — 扩展用例由 CI run 52035474171 验证中
+- [x] GitHub Actions CI 与云打包配置：`.github/workflows/release.yml`、`electron-builder.yml`、`build/icon.*`、`scripts/checksums.mjs`（三平台产物 + SHA256SUMS）— release 工作流 run 52029511368 成功上传 streamsnifferd-win / mac / linux 三平台产物
+- [x] 云打包产物下载与完整性：本地下载 `streamsnifferd-linux` 产物的 deb + AppImage，`sha256sum -c SHA256SUMS-linux.txt` 均 OK；deb 元数据/依赖完整，`app.asar` 可读出 `dist-node/main/index.js`、`dist/renderer/index.html` 与资源（39MB、6053 条目）。注：本机为 Android ARM64，x86-64 AppImage 无法本地启动。
+- [ ] 打包产物启动 smoke：`release.yml` 增加 Linux 下 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN` 的 15s 启动 smoke（超时 124 视为稳定存活），待下一次 release 工作流验证；Windows/macOS 启动仍需实际机器或后续 CI runner smoke。
 - [ ] 用户验收场景全部通过（以 CI 报告为准）
 
 ### 可选 / 非 MVP
@@ -125,9 +135,9 @@
 | A1 | 像 IDM 一样切换浏览器：Chrome / Yandex / Edge（及自定义 Chromium） | P4 | `[x]` 发现/启动/附加 + UI，run 51942332358 |
 | A2 | 多线程下载，最多 32 线程（设置上限 32、校验与压测） | P1/P4 | `[x]` clamp 1..32 + 40 分片压力用例（maxActive=32） |
 | A3 | 允许导入和导出 Cookie（Netscape / JSON，显式确认、权限 0600、脱敏） | P4 | `[x]` Netscape/JSON + 预览确认 + 0600 + 日志脱敏，E2E 冒烟 |
-| A4 | 阅读并遵循设计规范 Skill 设计 UI/UX/排版 | P0/P3 | `[x]` 已加载 4 个相关 Skill，设计写入 docs/07 并按 token 实现 |
+| A4 | 阅读并遵循设计规范 Skill 设计 UI/UX/排版 | P0/P3 | `[x]` 已加载 4 个相关 Skill，设计写入 docs/07 并按 token 实现；2026-12-27 追加 material-design-3-ui + refactoring-ui 复审（见 UI 复审记录） |
 | A5 | 阅读并遵循子代理规范 Skill，按需部署子代理 | P1–P4 | `[x]` 已加载；本轮未部署子代理（由主代理完成，无委派记录） |
-| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[~]` CI 云端构建已通；gh api 推送（/tmp/gh_push.py）；release.yml 三平台打包待验证 |
+| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[x]` CI 云端构建已通；gh api 推送（/tmp/gh_push.py）；release.yml 三平台打包成功（run 52029511368），Linux 产物 checksum/结构已核对；启动 smoke 待新 release run |
 | A7 | 工程文件放在本地 DSH 文件夹 | P0 | `[x]` `/storage/emulated/0/DSH/StreamSnifferD` |
 | A8 | 设计目标与进度；每完成一项标记已完成；不遗漏要点 | 全程 | `[x]` 本看板建立 |
 
@@ -147,4 +157,4 @@
 - [x] S12 Cookie 导入/导出往返正确、日志无明文 Cookie/密钥（单测 + app-ui E2E）
 - [x] S13 直播录制限时停止并导出（集成 + 单测）
 - [x] S14 音轨/字幕选择生效（集成 ffprobe 三流校验）
-- [ ] S15 云打包产物生成（GitHub Actions Artifact）— release.yml 已配置，待首次运行验证
+- [x] S15 云打包产物生成（GitHub Actions Artifact）— release run 52029511368 成功上传 win/mac/linux 三平台产物；Linux 产物 SHA256 核对通过
