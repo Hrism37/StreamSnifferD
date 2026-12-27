@@ -1,0 +1,423 @@
+package com.streamsnifferd.app.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.streamsnifferd.app.download.DownloadCenter
+import com.streamsnifferd.app.hls.HlsVariant
+import com.streamsnifferd.app.sniff.MediaCandidate
+import com.streamsnifferd.app.sniff.SnifferCenter
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+private enum class MainTab(val label: String) {
+    SNIFF("嗅探"),
+    DOWNLOADS("下载"),
+    SETTINGS("设置"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StreamSnifferAppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val candidates by SnifferCenter.candidates.collectAsStateWithLifecycle()
+    val pageUrl by SnifferCenter.pageUrl.collectAsStateWithLifecycle()
+    val tasks by DownloadCenter.tasks.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var tab by rememberSaveable { mutableStateOf(MainTab.SNIFF) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var variantCandidate by remember { mutableStateOf<MediaCandidate?>(null) }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
+    fun showMessage(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun enqueueDownload(candidate: MediaCandidate, variant: HlsVariant? = null) {
+        requestNotificationPermission()
+        DownloadCenter.startDownload(candidate, variant?.uri, variant?.let { variantLabel(it) })
+        showMessage("已加入下载队列，可在“下载”页查看进度。")
+    }
+
+    val webView = remember { createSnifferWebView(context) }
+
+    BackHandler(enabled = tab == MainTab.SNIFF) {
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            (context as? Activity)?.finish()
+        }
+    }
+
+    val title = when (tab) {
+        MainTab.SNIFF -> "嗅探"
+        MainTab.DOWNLOADS -> "下载任务"
+        MainTab.SETTINGS -> "设置"
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val expanded = maxWidth >= 600.dp
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text(title) },
+                    actions = {
+                        when (tab) {
+                            MainTab.SNIFF -> TextButton(onClick = { showImportDialog = true }) {
+                                Text("手动导入")
+                            }
+
+                            MainTab.DOWNLOADS -> TextButton(onClick = {
+                                DownloadCenter.clearHistory()
+                                showMessage("已清除历史下载记录。")
+                            }) {
+                                Text("清除历史")
+                            }
+
+                            MainTab.SETTINGS -> Unit
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                if (!expanded) {
+                    NavigationBar {
+                        MainTab.entries.forEach { item ->
+                            NavigationBarItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(tabIcon(item), contentDescription = null) },
+                                label = { Text(item.label) },
+                            )
+                        }
+                    }
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { innerPadding ->
+            Row(Modifier.fillMaxSize().padding(innerPadding)) {
+                if (expanded) {
+                    NavigationRail {
+                        MainTab.entries.forEach { item ->
+                            NavigationRailItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(tabIcon(item), contentDescription = null) },
+                                label = { Text(item.label) },
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxSize()) {
+                    // 嗅探页始终保留在组合中，切到其他标签页时内置浏览器不会丢登录/播放状态。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = if (tab == MainTab.SNIFF) 1f else 0f }
+                            .then(
+                                if (tab == MainTab.SNIFF) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .clearAndSetSemantics { }
+                                        .pointerInput(tab) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    awaitPointerEvent().changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        }
+                                },
+                            ),
+                    ) {
+                        SniffScreen(
+                            webView = webView,
+                            candidates = candidates,
+                            pageUrl = pageUrl,
+                            enabled = tab == MainTab.SNIFF,
+                            onDownload = { candidate ->
+                                if (candidate.variants.isEmpty()) {
+                                    enqueueDownload(candidate)
+                                } else {
+                                    variantCandidate = candidate
+                                }
+                            },
+                            onMessage = ::showMessage,
+                        )
+                    }
+                    when (tab) {
+                        MainTab.DOWNLOADS -> DownloadsScreen(tasks = tasks, onMessage = ::showMessage)
+                        MainTab.SETTINGS -> SettingsScreen(onMessage = ::showMessage)
+                        MainTab.SNIFF -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    if (showImportDialog) {
+        ManualImportDialog(
+            onDismiss = { showImportDialog = false },
+            onSubmit = { url, referer, cookie, userAgent, key ->
+                SnifferCenter.manualImport(url, referer, cookie, userAgent, key)
+                showImportDialog = false
+                showMessage("已开始解析导入的链接。")
+            },
+        )
+    }
+
+    variantCandidate?.let { candidate ->
+        VariantDialog(
+            candidate = candidate,
+            onDismiss = { variantCandidate = null },
+            onPick = { variant ->
+                variantCandidate = null
+                enqueueDownload(candidate, variant)
+            },
+        )
+    }
+}
+
+private fun tabIcon(tab: MainTab) = when (tab) {
+    MainTab.SNIFF -> Icons.Default.Search
+    MainTab.DOWNLOADS -> Icons.Default.List
+    MainTab.SETTINGS -> Icons.Default.Settings
+}
+
+private fun variantLabel(variant: HlsVariant): String {
+    val resolution = variant.resolution ?: "未知清晰度"
+    val bandwidth = variant.bandwidth?.let { value ->
+        if (value >= 1_000_000) {
+            String.format(Locale.US, "%.1f Mbps", value / 1_000_000.0)
+        } else {
+            String.format(Locale.US, "%.0f kbps", value / 1000.0)
+        }
+    }
+    return if (bandwidth != null) "$resolution · $bandwidth" else resolution
+}
+
+private fun createSnifferWebView(context: Context): WebView =
+    WebView(context).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        CookieManager.getInstance().setAcceptCookie(true)
+        webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                request ?: return null
+                val headers: Map<String, String> = request.requestHeaders ?: emptyMap()
+                SnifferCenter.onWebRequest(
+                    url = request.url.toString(),
+                    method = request.method ?: "GET",
+                    requestHeaders = headers,
+                    pageUrl = SnifferCenter.pageUrl.value,
+                    userAgent = settings.userAgentString,
+                )
+                return null
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                SnifferCenter.onPageChanged(url)
+            }
+        }
+        webChromeClient = WebChromeClient()
+    }
+
+@Composable
+private fun ManualImportDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (url: String, referer: String, cookie: String, userAgent: String, key: String) -> Unit,
+) {
+    var url by remember { mutableStateOf("") }
+    var referer by remember { mutableStateOf("") }
+    var cookie by remember { mutableStateOf("") }
+    var userAgent by remember { mutableStateOf("") }
+    var manualKey by remember { mutableStateOf("") }
+    var showUrlError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("手动导入播放列表") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = {
+                        url = it
+                        showUrlError = false
+                    },
+                    label = { Text("播放列表链接（m3u8）") },
+                    singleLine = true,
+                    isError = showUrlError,
+                    supportingText = if (showUrlError) {
+                        { Text("请输入链接") }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                )
+                OutlinedTextField(
+                    value = referer,
+                    onValueChange = { referer = it },
+                    label = { Text("Referer（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                )
+                OutlinedTextField(
+                    value = cookie,
+                    onValueChange = { cookie = it },
+                    label = { Text("Cookie（可选）") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = userAgent,
+                    onValueChange = { userAgent = it },
+                    label = { Text("User-Agent（可选）") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = manualKey,
+                    onValueChange = { manualKey = it },
+                    label = { Text("AES-128 密钥（可选）") },
+                    supportingText = { Text("十六进制或 Base64；留空则自动获取密钥地址。") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (url.isBlank()) {
+                    showUrlError = true
+                } else {
+                    val trimmed = url.trim()
+                    val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                        trimmed
+                    } else {
+                        "https://$trimmed"
+                    }
+                    onSubmit(normalized, referer, cookie, userAgent, manualKey)
+                }
+            }) { Text("开始解析") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun VariantDialog(
+    candidate: MediaCandidate,
+    onDismiss: () -> Unit,
+    onPick: (HlsVariant) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择清晰度") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    candidate.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                candidate.variants.sortedByDescending { it.bandwidth ?: 0L }.forEach { variant ->
+                    TextButton(
+                        onClick = { onPick(variant) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(variantLabel(variant)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}

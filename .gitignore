@@ -22,3 +22,12 @@ tools/test-station/fixtures/
 
 # electron-builder 产物
 release/
+
+# Android 构建产物 / 本地签名
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+*.jks
+*.keystore
