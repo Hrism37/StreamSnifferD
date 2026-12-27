@@ -21,37 +21,16 @@
 
 ## 3. 色彩与 token（Material 3，浅色/深色双主题）
 
-语义角色（M3）：`primary`、`on-primary`、`primary-container`、`secondary`、`surface`、`surface-container-lowest/low/high`、`on-surface`、`outline`、`error`、`success`（自定义语义，绿色系）、`warning`（琥珀）。默认主题：**青灰蓝**（primary `#2B6F77` 附近，M3 从 seed 生成）保持专业不花哨。通过 CSS 变量输出：
+语义角色（M3）：`primary`、`on-primary`、`primary-container`、`surface`、`surface-2`、`on-surface`、`outline`、`error`、`success`（自定义语义，绿色系）、`warning`（琥珀）。默认主题：**青灰蓝**（主色 HSL(188)，M3 从 seed 生成），保持专业不花哨。实现于 `src/renderer/styles.css`（2026-12-27 复审）：
 
-```css
-:root {
-  --bg: #F7F9F9; --surface-1: #FFFFFF; --surface-2: #EEF3F3;
-  --text-1: #191C1D; --text-2: #414748; --text-3: #717879;
-  --outline: #C1C8C8; --primary: #2B6F77; --on-primary: #FFFFFF;
-  --primary-container: #AEEEF5; --on-primary-container: #002022;
-  --error: #BA1A1A; --error-container: #FFDAD6;
-  --success: #1E7A4F; --warning: #8A5A00;
-  --radius-s: 8px; --radius-m: 12px; --radius-l: 16px; --radius-full: 999px;
-  --elev-0: none; --elev-1: 0 1px 2px rgba(0,0,0,.08); --elev-2: 0 4px 12px rgba(0,0,0,.12);
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px;
-  --font: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --dur-1: 120ms; --dur-2: 180ms; --dur-3: 260ms;
-}
-[data-theme="dark"] {
-  --bg: #0F1213; --surface-1: #161A1B; --surface-2: #1D2223;
-  --text-1: #E1E3E3; --text-2: #BFC6C6; --text-3: #8B9293;
-  --outline: #3E4545; --primary: #8FD4DC; --on-primary: #00363C;
-  --primary-container: #0E4E55; --on-primary-container: #D4F0F4;
-  --error: #FFB4AB; --error-container: #7A1512;
-  --success: #7BD3A8; --warning: #F0C36B;
-  --elev-1: 0 1px 2px rgba(0,0,0,.5); --elev-2: 0 6px 16px rgba(0,0,0,.55);
-}
-```
-- 对比度：正文 ≥ 4.5:1，非文本/边框/图标 ≥ 3:1（对上述值在亮/暗主题核算）。
-- 字体：正文字号 14–16px（M3 基准 14/16），标题 18–22px，说明 12–13px；最小 12px；支持 200% 缩放（布局换行不截断）；数字用 tabular-nums 防跳动。
+- **色阶**：冷灰 10 阶（HSL 200 色相 99%→12% 亮度）、主色 9 阶（HSL 188）、error/success/warning 各 3 阶；所有色值在 CSS 里以 HSL 明写，**不在运行时用 `color-mix()` / `filter: brightness()` 生成派生色**。
+- **语义角色层**：组件只引用 `--bg / --surface-1 / --surface-2 / --surface-hover / --text-1..3 / --outline / --outline-variant / --primary* / --primary-container / --on-* / --error* / --success* / --warning*`，另保留 `--ok / --warn / --bad` 三个别名。深色通过 `[data-theme="dark"]` 与 `prefers-color-scheme` 覆盖同一组角色。
+- **形状**：`--radius-xs 4` / `--radius-s 8` / `--radius-m 12` / `--radius-l 16` / `--radius-full 999`（M3 shape scale 五档）。
+- **间距**：`--sp-1 4 / sp-2 8 / sp-3 12 / sp-4 16 / sp-5 24 / sp-6 32 / sp-7 48 / sp-8 64`（px）。
+- **字号**：`--fs-12/14/16/18/20/24/30/36`，字重 `--fw-regular 400 / medium 500 / semibold 600`；最小 12px，正文 14px，标题 20–24px。
+- **其他**：`--control-h 40 / --control-h-sm 32 / --touch 48`；`--elev-1..5` 五级阴影（深浅主题各一套）；遮罩 `--scrim`；禁用 `--op-disabled 0.4`；动效 `--ease-out cubic-bezier(0.23,1,0.32,1)`、`--ease-in-out`、`--dur-1 120ms / --dur-2 180ms / --dur-3 260ms`。
+- **对比度**：2026-12-27 用脚本核算并调整——浅色三级文字 `hsl(200 7% 40%)` 在 surface-1/bg/surface-2 上均 ≥4.5:1（最浅面 4.64:1）；`--outline` 用 grey-600（面 ≥3.7:1），`--outline-variant` 仅作装饰分隔线；深浅主题正文/容器/按钮前景均 ≥4.5:1。数值在 CSS 注释与本节记录。
+- **字体**：正文字号 14–16px，标题 18–24px，说明 12px；数字用等宽数字（`.numeric` / `tabular-nums`）；支持 200% 缩放换行不截断。
 
 ## 4. 版式
 
@@ -113,17 +92,18 @@
 ## 6. 交互与动效
 - 遵循动效决策：状态切换用 120–200ms `ease-out`；抽屉/对话框 200–260ms；进度/速度数字更新不做补间跳动（tabular 数字 + 300ms 内节流）。
 - 按压反馈：按钮 `transform: scale(0.97)`（100–160ms）；列表项选中背景即时切换（不做位移）。
-- 开关/复选框有清楚的选中态与焦点环（2px primary 外环，offset 2px）；`:focus-visible` 才显示焦点环。
+- 开关/复选框有清楚的选中态与焦点环（2px primary 外环，offset 2px）；`:focus-visible` 才显示焦点环；对话框打开时焦点移入并 Tab 循环，关闭后归还触发元素。
 - 列表更新（新候选、任务进度）不做进入动画，避免高频干扰；进度条宽度变化用 250ms ease-out 只走 `transform: scaleX`（transform-origin left）。
 - 悬停态仅对 `@media (hover:hover)` 生效；禁用态降低不透明度并去掉 hover。
-- 减少动效：`prefers-reduced-motion: reduce` 下移除过渡/动画时长设为 0.01ms（进度条不变）。
+- 减少动效：`prefers-reduced-motion: reduce` 下过渡/动画时长统一设为 0.01ms，进度条也走即时更新。
 - 长任务进度聚合 250–500ms 更新一次，避免渲染抖动；数字用等宽数字。
 - 复制成功/失败用 toast（4s 自动消失，不阻塞）。
 
 ## 7. 自适应与窗口
 - 三档宽度见 §4；所有页面在 960×640 至 2560×1440 可用；ASR 无横向滚动（表格在紧凑档转卡片或横向滚动容器带提示）。
 - 侧栏选中态在窗口缩放后保持；抽屉打开状态在大屏下保持，在紧凑档自动折叠为覆盖层。
-- 键盘：Tab 顺序合理；`/` 聚焦搜索/筛选；Esc 关闭抽屉/对话框；Enter 确认；Space 切换选中任务；所有操作可键盘完成。
+- 键盘：Tab 顺序合理；对话框内焦点陷阱；Esc 关闭抽屉/对话框；Enter 确认；Space 切换选中任务；所有操作可键盘完成。
+- 断点（实现）：≥1100 全侧栏 256px；≤1099 为 80px 图标 rail（标签隐藏、保留 aria-label/title）；≤899 详情抽屉变右侧覆盖层；≤759 侧栏变底部导航、状态栏 32px。
 - 窗口关闭到托盘（设置）；首次启动合规声明对话框（「我已了解」按钮），不强制勾选任何授权。
 
 ## 8. 组件清单（自建，基于 token）
