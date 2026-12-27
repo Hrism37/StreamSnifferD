@@ -2,7 +2,7 @@
 
 > 这是待办的**唯一持久来源**。DSH 的任务清单（todo_write）只在当前会话内保存，清空对话/新会话会丢失；
 > 每次恢复或开新会话时，先读本文件并把清单同步回 todo_write，完成一项就同步更新这里和 PROGRESS.md。
-> 最后更新：2026-12-27 11:52（+08）
+> 最后更新：2026-12-27 12:03（+08）
 
 ## 进行中：Android 原生版（用户 m03633/m03675 明确要求，按全部设计 Skill）
 
@@ -14,10 +14,10 @@
 - [x] 子代理 android-ci：`.github/workflows/android.yml` + `release.yml` 新增 android job（APK 重命名上传）
 - [x] 修复 HlsParser IV=0x 前缀与 Widevine/FairPlay/PlayReady UUID KEYFORMAT 识别，补单测
 - [x] 修复 DownloadCenter pause→resume 竞态（join 旧 job 再启动 + CoroutineStart.LAZY）
-- [ ] 推送 main → Android CI 真实构建（本机无 Android SDK，不在本地编译）并修编译错误
-- [ ] 生成 Android release 签名 keystore 并配置 GitHub secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD）
+- [x] 推送 main → Android CI 真实构建（本机无 Android SDK，不在本地编译）；修复 DownloadService flags 变量遮蔽与 IV 测试期望长度，run 52054067042 验证中
+- [x] 生成 Android release 签名 keystore 并配置 GitHub secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD；alias `streamsnifferd`）
 - [ ] 打 tag 触发 release 产出 APK；下载 APK 核对签名与结构；尽量在真机/模拟器验证 WebView 嗅探 + 下载
-- [ ] 更新文档（README / PROGRESS / PLAN / docs/08 / NOTICE）为 Android 当前状态与已知限制（DASH/fMP4/直播/独立音轨字幕/DRM 不支持）
+- [x] 更新文档（README / PROGRESS / PLAN / docs/08）为 Android 当前状态与已知限制（DASH/fMP4/直播/独立音轨字幕/DRM 不支持）；NOTICE 待补 Android 依赖许可
 - [ ] 同步交付物到 `/storage/emulated/0/DSH/StreamSnifferD`
 
 ## 待用户决定 / 后续可选

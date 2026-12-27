@@ -65,8 +65,16 @@
 - [~] 云打包产物验证（checksum 核对、启动 smoke、PROGRESS 记录）：run 52029511368 与 52044055317 均上传三平台产物，本地 Linux checksum/结构核对通过；52044055317 Linux 15s 启动 smoke 通过、Windows/macOS 打包成功（52042153911 的 macOS 曾因 runner 容量取消）；Windows/macOS 启动仍需真实机器
 **验收**：CI 与 release 工作流成功；产物可下载。
 
-## 6. P5 / Android（仅设计，不实现）
-- [x] 设计已在 docs/02 §5 与 docs/08 §5 保留；不进入编码。
+## 6. P5（仅设计）/ Android 原生版（MVP 已实现）
+- [x] P5 设计已在 docs/02 §5 保留；不进入编码。
+- [ ] Android 原生 MVP（用户要求补齐，Kotlin + Jetpack Compose）：
+  - [x] 工程 `android/` + 纯 Kotlin 核心（HlsParser / KeyFormat / Aes128 / Http）
+  - [x] WebView 嗅探 + 手动导入 + 下载中心（并发/重试/续传/解密/拼接/MediaStore）+ 前台服务
+  - [x] Compose 三页 UI（NavigationBar/NavigationRail 自适应，Material 3）
+  - [x] 纯 JVM 单测 44 条（HlsParserTest 27 + KeyFormatAndAesTest 17）
+  - [x] `android.yml`（debug APK）+ `release.yml` android job（签名 release APK / 回退 debug）
+  - [~] 云端构建与签名验证：run 52054067042（9716611）进行中；完成后打 tag v0.1.0
+  - [ ] 真机/模拟器验证 WebView 嗅探 + 下载；更新文档并同步手机目录
 
 ## 7. 每步工作流
 1. 从当前阶段取最小任务 → 先在 main 分支做小改动（单文件/单模块边界清楚）。
@@ -82,6 +90,7 @@
 - GitHub 网络不稳：git push 常 TLS/端口超时，可用 `/tmp/gh_push.py`（`gh api` 构建提交）推送。
 
 ## 9. 当前状态
+- 桌面 P0b–P4 已完成（见下）；Android 原生 MVP 代码已于 2026-12-27 完成并推送，云端构建/签名验证进行中（见 PROGRESS.md A 子项）。
 - P0b–P4 功能已完成：17 个测试文件 156 个单测/集成用例通过（含多轨/字幕合并、直播限时、32 并发、DRM 拒绝）；CI run 52042762709 全绿（checks + e2e embedded 7 场景 / cdp 6 场景 / app-ui 2 条全流程含手动导入/坏长度/手动密钥）。
 - UI 已于 2026-12-27 按 material-design-3-ui + refactoring-ui 复审（token/对比度/状态/焦点陷阱/响应式/减少动效），本地 typecheck + lint + 156 测试 + build 通过（提交 cdbc340 → 远端 3f6a15a）。
 - 云打包 run 52029511368 与 52044055317 均上传 Win/macOS/Linux 三平台产物，本地已核对 Linux deb/AppImage SHA256 与包结构；52044055317 Linux 15s xvfb 启动 smoke 通过、Windows/macOS 打包成功；最终同步交付到手机目录。
