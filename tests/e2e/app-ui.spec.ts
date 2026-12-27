@@ -182,7 +182,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     await page.locator('#key-value').fill('00112233445566778899aabbccddeeff');
     await expect(page.locator('p.field-ok', { hasText: '当前 16 字节' })).toBeVisible();
     await page.locator('[data-testid="key-save"]').click();
-    await expect(page.getByText('已保存手动密钥', { exact: false })).toBeVisible({
+    await expect(page.getByText('已保存手动密钥', { exact: false }).last()).toBeVisible({
       timeout: 15_000,
     });
 
@@ -207,7 +207,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     await page.locator('[data-testid="manual-import"]').click();
     await page.locator('#manual-url').fill(`${stationUrl}/hls/public/index.m3u8`);
     await page.locator('[data-testid="manual-import-submit"]').click();
-    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false }).last()).toBeVisible({
       timeout: 20_000,
     });
 
@@ -241,7 +241,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     });
     await expect(page.getByText('导入 Cookie 预览')).toBeVisible({ timeout: 15_000 });
     await page.locator('[data-testid="confirm-import-cookies"]').click();
-    await expect(page.getByText('已导入 1 条 Cookie', { exact: false })).toBeVisible({
+    await expect(page.getByText('已导入 1 条 Cookie', { exact: false }).last()).toBeVisible({
       timeout: 15_000,
     });
 
@@ -254,7 +254,7 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     });
     await expect(page.getByText('导入 Cookie 预览')).toBeVisible({ timeout: 15_000 });
     await page.locator('[data-testid="confirm-import-cookies"]').click();
-    await expect(page.getByText('已导入 1 条 Cookie', { exact: false })).toBeVisible({
+    await expect(page.getByText('已导入 1 条 Cookie', { exact: false }).last()).toBeVisible({
       timeout: 15_000,
     });
   } finally {
@@ -343,7 +343,7 @@ test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥�
     await page.locator('[data-testid="manual-import"]').click();
     await page.locator('#manual-url').fill(`${stationUrl}/hls/bad-length/index.m3u8`);
     await page.locator('[data-testid="manual-import-submit"]').click();
-    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false }).last()).toBeVisible({ timeout: 20_000 });
     const badCard = page
       .locator('[data-testid="candidate-card"]')
       .filter({ hasText: '/hls/bad-length/index.m3u8' })
@@ -358,7 +358,7 @@ test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥�
     await page.locator('[data-testid="manual-import"]').click();
     await page.locator('#manual-url').fill(`${stationUrl}/hls/cookie/index.m3u8`);
     await page.locator('[data-testid="manual-import-submit"]').click();
-    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false }).last()).toBeVisible({ timeout: 15_000 });
     const cookieCard = page
       .locator('[data-testid="candidate-card"]')
       .filter({ hasText: '/hls/cookie/index.m3u8' })
@@ -375,7 +375,7 @@ test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥�
     await page.locator('#key-value').fill(keyHex);
     await expect(page.locator('p.field-ok', { hasText: '当前 16 字节' })).toBeVisible();
     await page.locator('[data-testid="key-save"]').click();
-    await expect(page.getByText('已保存手动密钥', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('已保存手动密钥', { exact: false }).last()).toBeVisible({ timeout: 15_000 });
 
     await page.locator('[data-testid="nav-sniff"]').click();
     // 分片同样受 Cookie 保护：重新手动导入并带上测试站登录 Cookie，再次下载
@@ -383,7 +383,7 @@ test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥�
     await page.locator('#manual-url').fill(`${stationUrl}/hls/cookie/index.m3u8`);
     await page.locator('#manual-cookie').fill('session=ok');
     await page.locator('[data-testid="manual-import-submit"]').click();
-    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false }).last()).toBeVisible({ timeout: 15_000 });
     const retryCard = page
       .locator('[data-testid="candidate-card"]')
       .filter({ hasText: '/hls/cookie/index.m3u8' })
