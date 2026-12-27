@@ -142,7 +142,14 @@ test('应用 UI 全流程：合规确认 → 内置浏览器嗅探 → 下载 �
     expect(outputPath, '下载任务缺少输出文件').not.toBe('');
     expect(existsSync(outputPath)).toBe(true);
     // 解密合并结果应与明文参考逐字节一致
-    expect(readFileSync(outputPath)).toEqual(expectedOutput('public', fixturesDir));
+    {
+      const actual = readFileSync(outputPath);
+      const expected = expectedOutput('public', fixturesDir);
+      expect(
+        actual.equals(expected),
+        `输出字节不一致：actual=${actual.length}B expected=${expected.length}B`,
+      ).toBe(true);
+    }
     const probe = spawnSync(
       'ffprobe',
       [
@@ -401,7 +408,14 @@ test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥�
       .sort((a, b) => b.task.createdAt - a.task.createdAt)[0];
     const outputPath = completed?.task.outputPath ?? '';
     expect(outputPath).not.toBe('');
-    expect(readFileSync(outputPath)).toEqual(expectedOutput('cookie', fixturesDir));
+    {
+      const actual = readFileSync(outputPath);
+      const expected = expectedOutput('cookie', fixturesDir);
+      expect(
+        actual.equals(expected),
+        `输出字节不一致：actual=${actual.length}B expected=${expected.length}B`,
+      ).toBe(true);
+    }
   } finally {
     await app.close().catch(() => undefined);
     rmSync(workDir, { recursive: true, force: true });

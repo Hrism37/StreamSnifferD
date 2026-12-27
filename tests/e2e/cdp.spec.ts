@@ -120,7 +120,12 @@ for (const scenario of ['public', 'base64', 'hex', 'rotation', 'cookie', 'refere
       const outputPath = result.task?.outputPath ?? '';
       expect(outputPath).not.toBe('');
       expect(existsSync(outputPath)).toBe(true);
-      expect(readFileSync(outputPath)).toEqual(expectedOutput(scenario, fixturesDir));
+      const actual = readFileSync(outputPath);
+      const expected = expectedOutput(scenario, fixturesDir);
+      expect(
+        actual.equals(expected),
+        `输出字节不一致：actual=${actual.length}B expected=${expected.length}B`,
+      ).toBe(true);
     } finally {
       if (app) await app.close().catch(() => undefined);
       chrome.kill('SIGKILL');

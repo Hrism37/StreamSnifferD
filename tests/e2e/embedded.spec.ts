@@ -67,7 +67,12 @@ for (const scenario of [
       const outputPath = result.task?.outputPath ?? '';
       expect(outputPath).not.toBe('');
       expect(existsSync(outputPath)).toBe(true);
-      expect(readFileSync(outputPath)).toEqual(expectedOutput(scenario, fixturesDir));
+      const actual = readFileSync(outputPath);
+      const expected = expectedOutput(scenario, fixturesDir);
+      expect(
+        actual.equals(expected),
+        `输出字节不一致：actual=${actual.length}B expected=${expected.length}B`,
+      ).toBe(true);
     } finally {
       // app.close() 在某些失败路径下可能等不到窗口退出，超时后强制结束驱动进程
       const closed = app.close().catch(() => undefined);

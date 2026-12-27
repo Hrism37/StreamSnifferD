@@ -15,10 +15,18 @@ export function expectedOutput(scenario: string, fixturesDir: string): Buffer {
     scenario === 'cookie' ||
     scenario === 'base64' ||
     scenario === 'hex' ||
-    scenario === 'referer' ||
-    scenario === 'iv'
+    scenario === 'referer'
   ) {
     return Buffer.concat([readFixture('plain/seg000.ts'), readFixture('plain/seg001.ts')]);
+  }
+  if (scenario === 'iv') {
+    // iv 夹具用 320x180 独立源编码（与 plain 的 640x360 源不同），参考明文需由 iv 分片自行解密得到。
+    const key = readFixture('keys/public.key');
+    const iv = Buffer.from('0a0b0c0d0e0f1011121314151617181f', 'hex');
+    return Buffer.concat([
+      decryptFile(readFixture('iv/seg000.ts'), key, iv),
+      decryptFile(readFixture('iv/seg001.ts'), key, iv),
+    ]);
   }
   if (scenario === 'rotation') {
     const key1 = readFixture('keys/rotation1.key');

@@ -47,11 +47,12 @@ jobs:
         if: matrix.platform == 'linux'
         shell: bash
         run: |
-          set -u
+          set +e
           APPIMAGE=$(ls release/*.AppImage | head -1)
           chmod +x "$APPIMAGE"
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 15s "$APPIMAGE" --no-sandbox --disable-gpu > /tmp/smoke.log 2>&1
           code=$?
+          set -e
           tail -40 /tmp/smoke.log || true
           # timeout 的 124 表示进程稳定存活到时限；0 表示自行退出
           if [ "$code" != "0" ] && [ "$code" != "124" ]; then
