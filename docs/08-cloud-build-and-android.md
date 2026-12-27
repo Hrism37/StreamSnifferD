@@ -1,4 +1,4 @@
-# 08 GitHub 云构建与 Android 另案设计
+# 08 GitHub 云构建与 Android 版本说明
 
 ## 1. 推送与仓库创建（用 `gh api`，不在本地跑构建）
 
@@ -58,7 +58,9 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 不在本机跑：electron-builder 打包、完整 Playwright/Chromium 安装、大规模 E2E。这些由 Actions 执行，结果记录进 `PROGRESS.md` 并附运行链接/结论（不用把 CI 日志全文贴进回复）。
 - 若必须在本地验证 E2E，先确认资源并只跑单场景；未跑的场景在进度中标明「由 CI 验证」。
 
-## 5. Android 版本另案设计（不在 MVP 范围）
+## 5. Android 版本（2026-12-27 已实现 MVP，Kotlin + Jetpack Compose）
+
+> 状态更新：用户要求补齐 Android 原生版后，已按本节设计与 DSH 设计 Skill（android-app-design / material-design-3-ui / refactoring-ui 等）实现 `android/` 模块并接入云端构建。以下是原始设计依据与当前实现边界。
 
 **目标定位**：Android 上同样实现「会话内嗅探 + HLS AES-128 下载/解密/合并」，但受系统限制，实现路径与桌面不同。
 
@@ -84,6 +86,15 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 ### 5.4 与桌面共享
 - HLS 解析、密钥格式检测、IV/轮换规则、错误码表、测试矩阵可作为跨端契约（Kotlin 重写或通过 Kotlin Multiplatform 共享纯逻辑，MVP 桌面不引入 KMP 复杂度）。
 - 测试站（`tools/test-station`）可被 Android 模拟器/真机通过局域网访问（注意绑定地址与 CORS 配置）。
+
+### 5.5 当前实现（android/ 模块）
+- 工程：AGP 8.7.3 / Kotlin 2.1.0 / Compose BOM 2024.12.01，minSdk 26 / targetSdk 34；Gradle 由 CI 的 `gradle/actions/setup-gradle@v4`（8.9）驱动，仓库不提交 wrapper jar；本机无 Android SDK，不在本地编译。
+- 纯 Kotlin 核心：`hls/HlsParser.kt`（主/媒体播放列表解析、BYTERANGE、EXT-X-MAP、AES-128 key/IV；`IV=0x...` 已支持）、`keys/KeyFormat.kt` + `keys/Aes128.kt`（hex/Base64/data URI、IV 显式或 media sequence 大端、AES/CBC/PKCS5Padding）、`net/Http.kt`（OkHttp + Cookie/Referer/UA/Origin 会话头）。
+- 嗅探：`sniff/SnifferCenter.kt` 通过内置 WebView 的 `shouldInterceptRequest` 捕获 `.m3u8` / `.mpd` / 许可地址；行为是 URL 级拦截（不读取响应体），随后用 WebView 的 `CookieManager.getCookie` 与拦截头去重取播放列表；DASH/DRM 直接标为不支持。另有手动导入对话框（URL/Referer/Cookie/UA/手动 key）。
+- 下载：`download/DownloadCenter.kt` 分片并发（默认 6，可 1–8）、最多 3 次重试（仅 retryable，400×attempt² ms 退避）、Range 下载、AES-128 解密、逐分片落盘可续传、顺序拼接导出到应用外部下载目录 + MediaStore（Android 10+）「下载/StreamSnifferD」；`DownloadService` 前台服务 + 通知。暂不支持 fMP4/EXT-X-MAP、直播流（缺 EXT-X-ENDLIST）、独立音轨/字幕、DRM。
+- UI：`ui/StreamSnifferAppRoot.kt` 三页（嗅探/下载/设置），<600dp 用 NavigationBar、≥600dp 用 NavigationRail；嗅探页 WebView 常驻（切页仅透明度 0 + 清语义 + 拦截触摸）以保持登录/播放状态；MaterialTheme 语义色（浅色/深色）；`ManualImportDialog` / `VariantDialog`；设置页并发、清除 Cookie/WebStorage/嗅探/历史；下载任务状态、进度、暂停/继续/重试/取消/分享。
+- 测试：`android/app/src/test/.../hls/HlsParserTest.kt`（27 tests）与 `keys/KeyFormatAndAesTest.kt`（17 tests），CI 的 `gradle testDebugUnitTest` 运行；APK 由 `android.yml`（debug）与 `release.yml` 的 android job（release，配置 `ANDROID_KEYSTORE_*` secrets 时使用上传的 keystore + alias `streamsnifferd` 签名，否则 debug 签名并警告）构建。
+- 已知限制（MVP）：DASH、fMP4、直播、独立音轨/字幕、DRM 明确提示不支持；Android 无法附加外部 Chrome（无通用 CDP）；VpnService 抓包仅设计；未在真实设备上人工验证 WebView 嗅探/DL 流程（等待真机/模拟器验证）。
 
 ## 6. 许可与 NOTICE
 - 应用与代码采用 MIT 许可（2026-12-27 用户确认；见仓库根 `LICENSE`，Copyright © 2026 Hrism37；`package.json` `license` 为 `MIT`）。
