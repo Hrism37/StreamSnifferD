@@ -12,7 +12,7 @@
 | P1 | 测试站 + HLS 解析/AES/下载/解密/合并核心引擎（无 UI）+ 单测/集成测试 | `[x]` 完成：62 测试（7 文件，含 15 个测试站真实 HTTP 集成用例）通过，lint/typecheck 通过，CI 绿 |
 | P2 | 会话嗅探：内置 WebContentsView + CDP 观察 + 会话传输（Observe / Refetch / In-page） | `[x]` 完成：13 个单元文件 125 用例 + 9 个 E2E（embedded 3 + CDP 6）通过，CI 绿（run 51932011435） |
 | P3 | Electron 壳 + 完整 UI（嗅探、队列、密钥、诊断、设置）+ 托盘/剪贴板/记录 | `[x]` 完成：六页面 UI + 外壳 + 任务服务/诊断/设置/托盘/剪贴板；CI run 51942332358 全流程 E2E 通过 |
-| P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[~]` 功能完成：发现/启动 + Cookie（run 51943183915/51944593328 绿）+ 多轨/直播（run 51961849055 绿）+ 32 并发单测；E2E 扩展与云打包验证中 |
+| P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[x]` 功能完成：发现/启动 + Cookie + 32 并发 + 多轨/字幕/直播 + E2E + 三平台云打包；CI run 52042762709 全绿（checks + embedded + cdp + app-ui）；release run 52044055317 Windows/macOS/Linux 三平台打包全部成功，Linux 15s 启动 smoke 通过 |
 | P5 | 可选本地代理抓包（默认关闭） | `[~]` 仅设计（非 MVP 实现） |
 | A | Android 版本另案设计（不实现） | `[~]` 设计文档完成，实现另案 |
 
@@ -88,10 +88,10 @@
 - [x] 直播有限时长录制（轮询刷新、时长上限、手动停止）— run 51961849055 + 集成测试
 - [x] 多音轨 / 字幕选择与导出 — run 51961849055 + 集成 ffprobe 三流校验
 - [x] 托盘常驻、关闭到托盘、剪贴板监听、通知 — P3
-- [~] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — CI run 52037927576：`checks`、`e2e (app-ui)`、`e2e (cdp)` 全部通过；`e2e (embedded)` 在 iv 后挂起并被 35 分钟 job 超时取消。根因：`tests/e2e/expected-output.ts` 把 `iv` 误并入 `plain` 参考明文（iv 夹具源自 320x180 独立编码，与 plain 640x360 不同），Playwright `toEqual` 对约 1MB 不同 Buffer 做逐字节 diff 导致 worker 卡死。修复：iv 改为解密 `iv/seg000.ts`、`iv/seg001.ts`（key=`keys/public.key`、IV=`0a0b0c0d0e0f1011121314151617181f`）作为参考；embedded/cdp/app-ui 的大 Buffer 比较改为 `actual.equals(expected)`（仅输出长度信息）。typecheck/lint 已过，待新 CI run 验证
+- [x] E2E（Playwright Electron）：内置浏览器 public/cookie/rotation/iv/referer/base64/hex、CDP 6 场景、应用 UI 全流程、手动导入 bad-length/手动密钥 — CI run 52042762709 全绿（checks + e2e embedded + cdp + app-ui）。修复记录：① `tests/e2e/expected-output.ts` 把 `iv` 误并入 `plain` 参考明文（iv 夹具源自 320x180 独立编码，与 plain 640x360 不同），Playwright `toEqual` 对约 1MB 不同 Buffer 做逐字节 diff 导致 worker 卡死（run 52037927576 超时）；现 iv 按 `iv/seg000.ts`、`iv/seg001.ts` 解密作参考（key=`keys/public.key`、IV=`0a0b0c0d0e0f1011121314151617181f`），大 Buffer 比较改为 `actual.equals(expected)`；② app-ui 连续手动导入产生两个同文案 Toast 触发 strict mode，toast 断言改用 `.last()`（run 52042130375 失败）；③ `ci.yml` 拆为 checks + e2e 三路矩阵，单 job 超时上限 20/35 分钟
 - [x] GitHub Actions CI 与云打包配置：`.github/workflows/release.yml`、`electron-builder.yml`、`build/icon.*`、`scripts/checksums.mjs`（三平台产物 + SHA256SUMS）— release 工作流 run 52029511368 成功上传 streamsnifferd-win / mac / linux 三平台产物
 - [x] 云打包产物下载与完整性：本地下载 `streamsnifferd-linux` 产物的 deb + AppImage，`sha256sum -c SHA256SUMS-linux.txt` 均 OK；deb 元数据/依赖完整，`app.asar` 可读出 `dist-node/main/index.js`、`dist/renderer/index.html` 与资源（39MB、6053 条目）。注：本机为 Android ARM64，x86-64 AppImage 无法本地启动。
-- [~] 打包产物启动 smoke：`release.yml` 增加 Linux 下 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN` 的 15s 启动 smoke；release run 52037949789 中 win/mac 打包成功，Linux 步骤因 `bash -e` 把 timeout 的 124 当失败提前退出（此前日志显示 AppImage 实际存活到 15s timeout）；脚本已改为 `set +e` 后读取 `code` 再判断。待下一次 release 工作流验证 Linux 产物；Windows/macOS 启动仍需实际机器或后续 CI runner smoke。
+- [~] 打包产物启动 smoke：`release.yml` 增加了 Linux 下 `xvfb-run` + `APPIMAGE_EXTRACT_AND_RUN` 的 15s 启动 smoke 步骤，release run 52044055317 三平台（Windows/macOS/Linux）打包成功且 Linux smoke 通过（exit 124 = 15s 存活）。此前 52037949789 的 `bash -e` 提前退出已修正为 `set +e`；52042153911 的 macOS job 由于 GitHub arm64 runner 容量排队被取消，重跑成功。Windows/macOS 启动 smoke 仍需实际机器或后续 CI runner 验证（当前仅确认打包成功）。
 - [ ] 用户验收场景全部通过（以 CI 报告为准）
 
 ### 可选 / 非 MVP
@@ -106,10 +106,10 @@
 | R1 | 仅处理有权内容；仅 AES-128；不碰 DRM/付费墙/伪造授权；DRM 明确拒绝 | P1 | `[x]` 引擎明确拒绝 DRM，仅 AES-128 |
 | R2 | 独立桌面应用、类 IDM；托盘、剪贴板、队列、多线程、续传、记录、速度/进度/ETA | P3/P4 | `[x]` UI/托盘/队列/32 并发/续传/速度/ETA 已实现，E2E 覆盖 |
 | R3 | 主界面：嗅探、队列、密钥、日志诊断、设置 | P3 | `[x]` 六页面完成，app-ui E2E 通过 |
-| R4 | 内置 Chromium 会话浏览器（WebContentsView），拦截 .m3u8/.mpd/.ts/.m4s/key/license | P2 | `[x]` embedded E2E 通过（public/cookie/rotation，扩展 iv/referer/base64/hex 待 run 51962808888） |
+| R4 | 内置 Chromium 会话浏览器（WebContentsView），拦截 .m3u8/.mpd/.ts/.m4s/key/license | P2 | `[x]` embedded E2E 7 场景全部通过（public/cookie/rotation/iv/referer/base64/hex，CI run 52042762709） |
 | R5 | 外部 Chromium CDP：监听 Network、读取 Cookie/请求头/响应体 | P2/P4 | `[x]` CDP 6 场景 E2E + 浏览器发现/启动 UI（run 51942332358） |
 | R6 | 可选本地代理抓包：默认关闭、显式授权、本地证书、仅授权流量 | P5 | `[~]` 设计 |
-| R7 | 手动导入：粘贴 m3u8 URL、Cookie、Referer、UA、密钥 | P3 | `[x]` UI 手动导入 + 手动密钥 + 单测，手动密钥 E2E 待 run 51962808888 |
+| R7 | 手动导入：粘贴 m3u8 URL、Cookie、Referer、UA、密钥 | P3 | `[x]` UI 手动导入 + 手动密钥 + 单测 + app-ui E2E（run 52042762709） |
 | R8 | 嗅探解析：Master/Media、EXT-X-KEY（METHOD/URI/IV/KEYFORMAT）、MEDIA-SEQUENCE、BYTERANGE、多码率、音轨、字幕 | P1 | `[x]` 解析器完成 |
 | R9 | 直播/点播识别；直播有限时长录制 | P1/P4 | `[x]` 直播轮询刷新 + 时长上限 + 手动停止（集成 + run 51961849055） |
 | R10 | 密钥自动使用当前会话请求（Cookie/Referer/UA/Origin/自定义头） | P2 | `[x]` HeaderScope 回放 + cookie/referer E2E 通过 |
@@ -121,9 +121,9 @@
 | R16 | AES-128-CBC 原生加密库解密，不依赖 Web Crypto | P1 | `[x]` Node crypto |
 | R17 | 合并 .ts 或 remux .mp4（本地 ffmpeg 或内置封装库） | P1 | `[x]` TS 合并 + ffmpeg remux（缺失时明确报错并降级） |
 | R18 | 导出：文件名、进度、速度、剩余时间、错误日志 | P3 | `[x]` UI 队列/历史/日志展示，E2E 通过 |
-| R19 | UI 嗅探面板：加密类型、密钥状态、分片数、预计大小；清晰度/音轨/字幕；手动粘贴/填密钥；复制调试信息；打开文件夹/下载记录 | P3/P4 | `[x]` 全部实现（音轨/字幕多轨合并 S14 已过），手动导入 E2E 待 run 51962808888 |
+| R19 | UI 嗅探面板：加密类型、密钥状态、分片数、预计大小；清晰度/音轨/字幕；手动粘贴/填密钥；复制调试信息；打开文件夹/下载记录 | P3/P4 | `[x]` 全部实现（音轨/字幕多轨合并 S14 已过；手动导入 E2E run 52042762709 通过） |
 | R20 | 测试站：ffmpeg 生成 AES-128 HLS；Express/Nginx 模拟密钥接口：公开、Cookie、Referer、Base64、Hex、轮换、错误长度 | P1 | `[x]` 测试站与集成用例完成 |
-| R21 | 验收：内置浏览器可播放 + 自动嗅探 + 继承会话 + 取密钥 + 下载 + 解密 + 合并可播放；Cookie/Referer 场景成功；错误密钥明确报错；DRM 标记拒绝并提示 | P4 | `[~]` E2E + 集成覆盖，扩展用例待 run 51962808888 结果 |
+| R21 | 验收：内置浏览器可播放 + 自动嗅探 + 继承会话 + 取密钥 + 下载 + 解密 + 合并可播放；Cookie/Referer 场景成功；错误密钥明确报错；DRM 标记拒绝并提示 | P4 | `[x]` E2E + 集成覆盖（CI run 52042762709 全绿；DRM 拒绝由单测/集成验证） |
 | R22 | 架构：Electron+TS（采用）；模块划分完整；数据流明确；Cookie/Referer/UA/CORS/代理证书/权限/续传/并发/重试处理 | P1–P4 | `[x]` docs/01–03 + 实现一致 |
 | R23 | 代码：错误处理、类型定义、日志级别、可配置并发/重试/超时 | P1–P3 | `[x]` 严格 TS + 错误码表 + JSONL 日志 + 设置 clamp |
 | R24 | 先输出六项设计、确认后编码、按阶段给可运行代码与验证步骤 | P0–P4 | `[x]` 设计先行确认，分阶段交付与验证 |
@@ -137,7 +137,7 @@
 | A3 | 允许导入和导出 Cookie（Netscape / JSON，显式确认、权限 0600、脱敏） | P4 | `[x]` Netscape/JSON + 预览确认 + 0600 + 日志脱敏，E2E 冒烟 |
 | A4 | 阅读并遵循设计规范 Skill 设计 UI/UX/排版 | P0/P3 | `[x]` 已加载 4 个相关 Skill，设计写入 docs/07 并按 token 实现；2026-12-27 追加 material-design-3-ui + refactoring-ui 复审（见 UI 复审记录） |
 | A5 | 阅读并遵循子代理规范 Skill，按需部署子代理 | P1–P4 | `[x]` 已加载；本轮未部署子代理（由主代理完成，无委派记录） |
-| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[x]` CI 云端构建已通；gh api 推送（/tmp/gh_push.py）；release.yml 三平台打包成功（run 52029511368），Linux 产物 checksum/结构已核对；启动 smoke 待新 release run |
+| A6 | 使用 gh api 推送到 GitHub，云打包/云编译，不在本地大编译 | P0b/P4 | `[x]` CI 云端构建已通；gh api 推送（/tmp/gh_push.py）；release.yml 三平台打包成功（52029511368 与 52044055317 均上传三平台产物，后者 Linux 启动 smoke 通过）；Linux 产物 checksum/结构已核对 |
 | A7 | 工程文件放在本地 DSH 文件夹 | P0 | `[x]` `/storage/emulated/0/DSH/StreamSnifferD` |
 | A8 | 设计目标与进度；每完成一项标记已完成；不遗漏要点 | 全程 | `[x]` 本看板建立 |
 
@@ -146,15 +146,15 @@
 - [x] S1 内置浏览器打开测试站播放页，hls.js 播放成功，应用自动列出媒体（E2E）
 - [x] S2 公开密钥：一键下载 → 解密 → 合并 → ffprobe 可播放（E2E + 集成）
 - [x] S3 密钥需 Cookie：未登录失败提示 401/403；登录后成功（集成 + E2E cookie）
-- [x] S4 密钥需 Referer：正确携带成功（CDP E2E + 集成；embedded 扩展待 CI）
-- [x] S5 Base64 / Hex 密钥：均成功（CDP E2E + 集成；embedded 扩展待 CI）
+- [x] S4 密钥需 Referer：正确携带成功（CDP + embedded E2E + 集成）
+- [x] S5 Base64 / Hex 密钥：均成功（CDP + embedded E2E + 集成）
 - [x] S6 密钥轮换 / IV（显式 + 序列号推导）：分片正确解密（集成 + E2E rotation）
-- [x] S7 错误长度密钥：明确 `KEY_LENGTH_INVALID`（16 字节校验）并停止（集成；手动导入 E2E 待 run 51962808888）
+- [x] S7 错误长度密钥：明确 `KEY_LENGTH_INVALID`（16 字节校验）并停止（集成 + app-ui 手动导入 E2E）
 - [x] S8 DRM 标记（SAMPLE-AES / KEYFORMAT：widevine 等）：明确拒绝并提示「不支持 DRM / 需授权」（集成 + 单测）
-- [~] S9 手动粘贴 m3u8 + 手动密钥：成功（手动导入 E2E 待 run 51962808888；手动密钥单测通过）
+- [x] S9 手动粘贴 m3u8 + 手动密钥：成功（app-ui 手动导入 E2E + 手动密钥单测）
 - [x] S10 并发上限 32 生效；暂停/恢复/断点续传/失败分片重试（单测 + 集成）
 - [x] S11 外部浏览器（Chrome/Edge/Yandex，CI 以 Chromium 代替）CDP 附着并捕获（CDP E2E）
 - [x] S12 Cookie 导入/导出往返正确、日志无明文 Cookie/密钥（单测 + app-ui E2E）
 - [x] S13 直播录制限时停止并导出（集成 + 单测）
 - [x] S14 音轨/字幕选择生效（集成 ffprobe 三流校验）
-- [x] S15 云打包产物生成（GitHub Actions Artifact）— release run 52029511368 成功上传 win/mac/linux 三平台产物；Linux 产物 SHA256 核对通过
+- [x] S15 云打包产物生成（GitHub Actions Artifact）— release run 52029511368 与 52044055317 均成功上传 win/mac/linux 三平台产物；Linux 产物 SHA256 核对通过，52044055317 Linux 15s 启动 smoke 通过

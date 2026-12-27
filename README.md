@@ -2,7 +2,7 @@
 
 类 IDM 的独立桌面媒体嗅探下载器：内置 Chromium 会话浏览器 / 附加外部 Chromium（CDP）/ 可选代理抓包，专门解决「浏览器能播，外部下载器拿不到密钥或被鉴权拒绝」的 HLS 问题。
 
-> 当前阶段：**P0b–P3 已完成，P4 核心功能已实现（E2E 扩展与三平台云打包验证中）**；逐项状态见 `PROGRESS.md`。
+> 当前阶段：**P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿：checks 与 embedded/cdp/app-ui 三路 E2E；三平台云打包产物已生成，Linux 15s 启动 smoke 通过，Windows/macOS 启动 smoke 需真实机器）**；逐项状态见 `PROGRESS.md`。
 > 仓库：`https://github.com/Hrism37/StreamSnifferD`（通过 `gh api` 推送，GitHub Actions 云构建；本地不跑大编译）。
 
 ## 合规声明（硬边界）
@@ -27,6 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [PROGRESS.md](PROGRESS.md) | 进度看板 + 全量需求追踪矩阵（逐条对应、逐项打勾） |
+| [TODO.md](TODO.md) | 持久待办（跨会话恢复用；新会话先读并把清单同步回 todo_write） |
 | [docs/01-architecture.md](docs/01-architecture.md) | 架构图、模块职责、接口、数据流、配置与存储 |
 | [docs/02-session-bridge.md](docs/02-session-bridge.md) | 会话桥接方案对比与推荐（内置 Chromium / CDP / 代理 / 手动）、Cookie 导入导出 |
 | [docs/03-key-and-decrypt.md](docs/03-key-and-decrypt.md) | 密钥获取与解密流程图、密钥格式、IV、轮换、错误码、断点续传 |
@@ -66,6 +67,13 @@ pnpm fixtures                              # 生成测试站媒体夹具（需 f
 pnpm station                               # 启动本地测试站（默认 8686）
 ```
 
-- 重型验证由 CI 完成（`ci.yml`：typecheck / lint / test / build / Playwright Electron E2E）。
-- 云打包：推送 `v*` tag 或手动触发 `Release` 工作流（`release.yml`），在 Windows/macOS/Linux 上生成安装包与 `SHA256SUMS-*.txt`；无签名产物可能触发系统安全提示。
+- 重型验证由 CI 完成（`ci.yml`：`checks` + `e2e` 三路矩阵 embedded / cdp / app-ui：typecheck / lint / test / build / Playwright Electron E2E）。
+- 云打包：推送 `v*` tag 或手动触发 `Release` 工作流（`release.yml`），在 Windows/macOS/Linux 上生成安装包与 `SHA256SUMS-*.txt`；无签名产物可能触发系统安全提示；Linux 产物在 CI 内做 15s xvfb 启动 smoke。
 - 详见 `docs/08-cloud-build-and-android.md`。
+
+## 已完成范围与已知边界
+
+- 已完成：内置 Chromium 会话嗅探、外部 Chrome/Edge/Yandex/自定义 Chromium 的 CDP 嗅探、Observe/Refetch/页面内桥接密钥与分片获取、AES-128-CBC 解密、1–32 并发、断点续传、失败重试、ffmpeg remux、多音轨/字幕合并、直播限时录制、Cookie 导入导出（JSON/Netscape、预览确认、0600、日志脱敏）、手动导入与手动密钥、托盘/剪贴板/下载记录、诊断包、主题与响应式 UI、云打包。
+- 不在 MVP 实现：P5 本地代理抓包（默认关闭，仅设计见 `docs/01-architecture.md`、`docs/02-session-bridge.md`）、Android 版本（另案设计见 `docs/08-cloud-build-and-android.md`）。
+- 许可协议：待用户最终选择（当前仓库为 `UNLICENSED`；`docs/08` 建议 MIT/Apache-2.0）。
+- 打包产物未签名；Windows/macOS 的启动 smoke 仍需真实机器或后续 CI runner 验证；Linux 的 15s smoke 已在 CI 通过。
