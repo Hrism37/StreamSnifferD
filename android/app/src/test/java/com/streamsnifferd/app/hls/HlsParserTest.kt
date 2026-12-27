@@ -342,7 +342,7 @@ class HlsParserTest {
 
         val media = parseMedia(text)
 
-        assertEquals("0000000000000000000000000a0b0c", media.segments[0].key!!.ivHex)
+        assertEquals("000000000000000000000000000a0b0c", media.segments[0].key!!.ivHex)
     }
 
     @Test

@@ -14,7 +14,7 @@
 | P3 | Electron 壳 + 完整 UI（嗅探、队列、密钥、诊断、设置）+ 托盘/剪贴板/记录 | `[x]` 完成：六页面 UI + 外壳 + 任务服务/诊断/设置/托盘/剪贴板；CI run 51942332358 全流程 E2E 通过 |
 | P4 | 外部浏览器切换（Chrome/Edge/Yandex）+ Cookie 导入导出 + 32 并发 + 音轨/字幕/直播 + E2E + 打包 | `[x]` 功能完成：发现/启动 + Cookie + 32 并发 + 多轨/字幕/直播 + E2E + 三平台云打包；CI run 52042762709 全绿（checks + embedded + cdp + app-ui）；release run 52044055317 Windows/macOS/Linux 三平台打包全部成功，Linux 15s 启动 smoke 通过 |
 | P5 | 可选本地代理抓包（默认关闭） | `[~]` 仅设计（非 MVP 实现） |
-| A | Android 版本另案设计（不实现） | `[~]` 设计文档完成，实现另案 |
+| A | Android 原生版（Kotlin + Compose） | `[~]` MVP 代码完成并推送，云端构建/签名/真机验证进行中（见下方 A 子项） |
 
 ### P0 子项
 - [x] 六项设计输出：架构与模块 / 会话桥接对比 / 密钥流程图 / MVP 计划 / 测试站 / 风险合规
@@ -97,7 +97,21 @@
 
 ### 可选 / 非 MVP
 - [~] 本地 HTTP/HTTPS 代理抓包：仅设计，默认关闭，显式授权 + 本地 CA；代码在 P5 后另案
-- [~] Android 版本：另案设计；不在本 MVP 二进制中
+- [~] Android 版本：原“另案设计”已改为实现；见下方 A 子项
+
+### A Android 原生版（2026-12-27 用户要求补齐）
+- [x] 工程骨架：`android/`（AGP 8.7.3 / Kotlin 2.1.0 / Compose BOM 2024.12.01，minSdk 26 / targetSdk 34），图标、清单、资源
+- [x] 核心：`hls/HlsParser.kt`、`keys/KeyFormat.kt`、`keys/Aes128.kt`、`net/Http.kt`、`net/SessionHeaders.kt`、`common/AppException.kt`
+- [x] 嗅探：`sniff/SnifferCenter.kt`（WebView shouldInterceptRequest URL 捕获 + Cookie/Referer/UA），手动导入
+- [x] 下载：`download/DownloadCenter.kt`（1–8 并发、重试、解密、续传、拼接、MediaStore 导出）+ `DownloadService` 前台服务
+- [x] UI：`ui/StreamSnifferAppRoot.kt`（NavigationBar / NavigationRail 自适应）+ `SniffScreen` / `DownloadsScreen` / `SettingsScreen` / `ManualImportDialog` / `VariantDialog` / `Theme.kt`
+- [x] 纯 JVM 单测（子代理 android-tests）：`HlsParserTest`（27 tests，新增 IV=0x 与 UUID KEYFORMAT）+ `KeyFormatAndAesTest`（17 tests）；子代理在 /tmp 用 Kotlin 2.1.0 + JUnit 4.13.2 跑通原 42 tests（新增 2 条待 CI 验证）
+- [x] 修复：DownloadCenter pause→resume 竞态（join 旧 job + CoroutineStart.LAZY）、DownloadService `flags` 变量遮蔽（CI run 52053247423 报错）
+- [x] CI：`.github/workflows/android.yml`（testDebugUnitTest + debug APK）、`release.yml` android job（release APK + 重命名）；子代理编写，YAML 经 python 校验
+- [x] 签名 keystore 生成并配置 GitHub secrets：ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD（本机备份 `/root/.streamsnifferd-signing/android-release.jks`，权限 600；alias `streamsnifferd`，密码文件同目录 `android-release-password.txt`）
+- [~] 云端构建验证：推送提交 `e068525` 后 Android CI run 52053506638、Release run 52053522667 运行中（等待结果）
+- [ ] 打 tag v0.1.0 生成 draft/正式 release 并下载 APK 核对签名与结构；真机/模拟器验证 WebView 嗅探 + 下载流程
+- [ ] 更新 README / PROGRESS / PLAN / docs/08 / TODO 的 Android 状态并同步到 `/storage/emulated/0/DSH/StreamSnifferD`
 
 ## 需求追踪矩阵（全量）
 

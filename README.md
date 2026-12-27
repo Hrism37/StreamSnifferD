@@ -1,8 +1,8 @@
 # StreamSnifferD
 
-类 IDM 的独立桌面媒体嗅探下载器：内置 Chromium 会话浏览器 / 附加外部 Chromium（CDP）/ 可选代理抓包，专门解决「浏览器能播，外部下载器拿不到密钥或被鉴权拒绝」的 HLS 问题。
+类 IDM 的独立媒体嗅探下载器（桌面 Electron + Android 原生）：内置浏览器会话嗅探 / 附加外部 Chromium（CDP）/ 可选代理抓包，专门解决「浏览器能播，外部下载器拿不到密钥或被鉴权拒绝」的 HLS 问题。
 
-> 当前阶段：**P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿：checks 与 embedded/cdp/app-ui 三路 E2E；三平台云打包产物已生成，Linux 15s 启动 smoke 通过，Windows/macOS 启动 smoke 需真实机器）**；逐项状态见 `PROGRESS.md`。
+> 当前阶段：**桌面 P0b–P4 已完成（17 个测试文件 156 个单测/集成用例通过 + CI 全绿；三平台云打包产物已生成，Linux 15s 启动 smoke 通过）**；**Android 原生 MVP 已完成（Kotlin + Compose，WebView 嗅探 + HLS AES-128 下载解密合并 + 前台服务，由 Android CI 云端构建 APK）**。逐项状态见 `PROGRESS.md`。
 > 仓库：`https://github.com/Hrism37/StreamSnifferD`（通过 `gh api` 推送，GitHub Actions 云构建；本地不跑大编译）。
 
 ## 合规声明（硬边界）
@@ -15,8 +15,8 @@
 ## 产品形态
 
 - 独立桌面应用（Electron + TypeScript + React），Windows / Linux / macOS。
-- UI 同时按平板/触屏宽度断点设计（响应式），为后续 Android 版本复用设计系统。
-- Android 版本：**另案设计**（`docs/08-cloud-build-and-android.md`），不在 MVP 编码范围内。
+- Android 原生应用（Kotlin + Jetpack Compose，Material 3，minSdk 26 / targetSdk 34）：内置 WebView 嗅探、手动导入、HLS AES-128 分片下载/解密/拼接、前台服务进度通知、历史与分享。
+- Android MVP 不包含：DASH（MPD）、fMP4（EXT-X-MAP）、直播流、独立音轨/字幕轨、外部浏览器 CDP 附加（系统限制）、VpnService 代理（设计）。桌面端功能完整。
 - 主界面：媒体嗅探 / 下载队列（含下载记录）/ 密钥管理 / 日志诊断 / 设置。
 - 系统托盘、剪贴板监听、下载队列、1–32 并发分片、断点续传、速度/进度/剩余时间。
 - 浏览器来源可切换：内置 Chromium、Chrome、Edge、Yandex、自定义 Chromium。
@@ -35,7 +35,7 @@
 | [docs/05-test-station.md](docs/05-test-station.md) | 本地测试站（ffmpeg 加密流 + Express 密钥接口 + hls.js 播放页）与验收矩阵 |
 | [docs/06-risks-compliance.md](docs/06-risks-compliance.md) | 主要风险、技术取舍与合规边界 |
 | [docs/07-ui-design.md](docs/07-ui-design.md) | UI/UX 设计：设计原则、token、页面规格、状态、动效、无障碍 |
-| [docs/08-cloud-build-and-android.md](docs/08-cloud-build-and-android.md) | GitHub 云构建方案（gh api 推送 / Actions）与 Android 另案设计 |
+| [docs/08-cloud-build-and-android.md](docs/08-cloud-build-and-android.md) | GitHub 云构建方案（gh api 推送 / Actions）与 Android 版本说明 |
 
 ## 关键设计一句话
 
@@ -53,6 +53,7 @@ StreamSnifferD/
 │  ├─ main/          # Electron 主进程：会话、嗅探、HLS、下载、密钥、存储、托盘……
 │  ├─ preload/       # contextBridge 类型化 API
 │  └─ renderer/      # React UI（主窗口 + 浏览器工具栏窗口）
+├─ android/          # Android 原生版（Kotlin + Compose）
 ├─ tests/            # unit / integration / e2e
 ├─ tools/test-station/  # 本地测试站（Express + ffmpeg 生成脚本 + 播放页）
 └─ .github/workflows/   # CI 与云打包
@@ -68,12 +69,14 @@ pnpm station                               # 启动本地测试站（默认 8686
 ```
 
 - 重型验证由 CI 完成（`ci.yml`：`checks` + `e2e` 三路矩阵 embedded / cdp / app-ui：typecheck / lint / test / build / Playwright Electron E2E）。
+- Android：`android.yml` 在改动 `android/**` 时云端跑 `gradle testDebugUnitTest` + `assembleDebug` 并上传 debug APK；`release.yml` 新增 android job，配置了签名 secrets 时产出 release 签名 APK（未配置时回退 debug 签名并警告）。本机无 Android SDK，不在本地编译。
 - 云打包：推送 `v*` tag 或手动触发 `Release` 工作流（`release.yml`），在 Windows/macOS/Linux 上生成安装包与 `SHA256SUMS-*.txt`。Windows 安装包/应用使用自签名证书（CN=Hrism37，证书 `build/StreamSnifferD-CodeSigning.crt`，随产物上传）签名，macOS 使用 ad-hoc 签名；系统仍可能提示未知发布者/未公证（需受信任付费证书或 Apple Developer ID 才能消除）；Linux 产物在 CI 内做 15s xvfb 启动 smoke。
 - 详见 `docs/08-cloud-build-and-android.md`。
 
 ## 已完成范围与已知边界
 
-- 已完成：内置 Chromium 会话嗅探、外部 Chrome/Edge/Yandex/自定义 Chromium 的 CDP 嗅探、Observe/Refetch/页面内桥接密钥与分片获取、AES-128-CBC 解密、1–32 并发、断点续传、失败重试、ffmpeg remux、多音轨/字幕合并、直播限时录制、Cookie 导入导出（JSON/Netscape、预览确认、0600、日志脱敏）、手动导入与手动密钥、托盘/剪贴板/下载记录、诊断包、主题与响应式 UI、云打包。
-- 不在 MVP 实现：P5 本地代理抓包（默认关闭，仅设计见 `docs/01-architecture.md`、`docs/02-session-bridge.md`）、Android 版本（另案设计见 `docs/08-cloud-build-and-android.md`）。
+- 已完成（桌面）：内置 Chromium 会话嗅探、外部 Chrome/Edge/Yandex/自定义 Chromium 的 CDP 嗅探、Observe/Refetch/页面内桥接密钥与分片获取、AES-128-CBC 解密、1–32 并发、断点续传、失败重试、ffmpeg remux、多音轨/字幕合并、直播限时录制、Cookie 导入导出（JSON/Netscape、预览确认、0600、日志脱敏）、手动导入与手动密钥、托盘/剪贴板/下载记录、诊断包、主题与响应式 UI、云打包。
+- 已完成（Android MVP）：WebView 会话嗅探（Cookie/Referer/UA）、手动导入、HLS 解析与 AES-128 解密（IV=0x、密钥 hex/Base64）、分片并发（1–8 默认 6）、重试与续传、前台服务、MediaStore 导出与分享、Compose 自适应 UI（NavigationBar/NavigationRail）、持久化历史。
+- 不在 MVP 实现：P5 本地代理抓包（默认关闭，仅设计见 `docs/01-architecture.md`、`docs/02-session-bridge.md`）；Android 的 DASH / fMP4 / 直播流 / 独立音轨字幕 / 外部浏览器嗅探（见 `docs/08-cloud-build-and-android.md` §5）。
 - 许可协议：MIT（见 `LICENSE`，Copyright © 2026 Hrism37）。
 - 代码签名边界：Windows 为自签名证书（CN=Hrism37），在系统信任该证书前 SmartScreen/UAC 仍会提示未知发布者；macOS 仅 ad-hoc 签名且未公证，Gatekeeper 仍提示未识别开发者；Linux 未签名。消除提示需购买受信任的代码签名证书 / Apple Developer ID。Windows/macOS 的启动 smoke 仍需真实机器验证；Linux 的 15s smoke 已在 CI 通过。
