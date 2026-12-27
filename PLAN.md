@@ -8,7 +8,7 @@
 - [x] 设计文档 docs/01–08（架构、会话桥接、密钥解密、MVP 计划、测试站、风险合规、UI、云构建与 Android 另案）
 - [x] 需求追踪矩阵 R1–R25 / A1–A8 / 验收场景 S1–S15（见 `PROGRESS.md`）
 - [x] 公开仓库已创建：https://github.com/Hrism37/StreamSnifferD
-- [x] 风格与范围确认（A、public；许可后定）
+- [x] 风格与范围确认（A、public；许可 MIT）
 
 ## 1. P0b 仓库与脚手架（已完成）
 - [x] 创建 GitHub 公开仓库
