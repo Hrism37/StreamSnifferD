@@ -33,8 +33,9 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 ## 2. GitHub Actions 工作流
 
 ### `.github/workflows/ci.yml`（每次 push / PR）
-- 矩阵：`ubuntu-latest`（主力，含 ffmpeg 安装 + 测试站集成测试）、`windows-latest`、`macos-latest`（至少 lint/typecheck/单测；视耗时可选）。
-- 步骤：`actions/checkout` → `pnpm/action-setup` + `actions/setup-node`（Node 22/24，与本地一致取 24）→ `pnpm install --frozen-lockfile` → `pnpm lint` → `pnpm typecheck` → `pnpm test`；Linux job 追加：`sudo apt-get install -y ffmpeg`、`pnpm --dir tools/test-station generate`、启动测试站、`pnpm test:station`、`xvfb-run -a pnpm test:e2e`（Electron 需要显示服务器；Playwright 安装 Chromium）。
+- 实际落地为两个 job（均 `ubuntu-latest`、Node 24、ffmpeg）：
+  - `checks`（timeout 20 分钟）：install → lint → typecheck → fixtures → `pnpm test`（单元 + 测试站集成）→ build。
+  - `e2e`（timeout 35 分钟，矩阵并行 `spec: [embedded, cdp, app-ui]`）：install → fixtures → build → 安装 xvfb + Playwright Chromium → `xvfb-run -a pnpm exec playwright test tests/e2e/<spec>.spec.ts`。拆并行原因：单 worker 跑 16 个 Electron E2E 超过单个 job 20 分钟上限（run 52035474171 被取消）。
 - 缓存：pnpm store + ffmpeg 不需要缓存；fixtures 每次生成（幂等）。
 - 超时：单 job 15 分钟；concurrency 取消旧 run。
 
