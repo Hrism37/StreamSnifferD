@@ -172,13 +172,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euo pipefail
           REF="$GITHUB_REF_NAME"
+          mapfile -t files < <(find dist -type f -print | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "dist 里没有可发布的文件" >&2
+            exit 1
+          fi
           if gh release view "$REF" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$REF" dist/*/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$REF" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$REF" --repo "$GITHUB_REPOSITORY" \
               --title "StreamSnifferD $REF" \
               --notes "Cloud-built artifacts: Windows NSIS, macOS universal DMG/zip, Linux AppImage/deb, each with SHA256SUMS, plus Android APK. Windows installer and app are signed with a self-signed certificate (CN=Hrism37, public cert build/StreamSnifferD-CodeSigning.crt; trust it manually to remove the warning). macOS build is ad-hoc signed and not notarized; Linux is unsigned. Android APK is signed with the project release keystore (RSA-2048, self-signed, non-play-store distribution) unless ANDROID_KEYSTORE_BASE64 is missing. See docs/08-cloud-build-and-android.md." \
-              dist/*/*
+              "${files[@]}"
           fi
