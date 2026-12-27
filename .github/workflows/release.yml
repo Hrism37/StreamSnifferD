@@ -43,6 +43,25 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Checksums
         run: node scripts/checksums.mjs release ${{ matrix.platform }}
+      - name: Linux artifact smoke (xvfb)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -u
+          APPIMAGE=$(ls release/*.AppImage | head -1)
+          chmod +x "$APPIMAGE"
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 15s "$APPIMAGE" --no-sandbox --disable-gpu > /tmp/smoke.log 2>&1
+          code=$?
+          tail -40 /tmp/smoke.log || true
+          # timeout 的 124 表示进程稳定存活到时限；0 表示自行退出
+          if [ "$code" != "0" ] && [ "$code" != "124" ]; then
+            echo "smoke failed with exit code $code"
+            exit 1
+          fi
+          if grep -qiE 'FATAL|Segmentation fault|A JavaScript error occurred' /tmp/smoke.log; then
+            echo "smoke log contains fatal error"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: streamsnifferd-${{ matrix.platform }}

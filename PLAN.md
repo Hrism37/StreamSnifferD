@@ -54,7 +54,7 @@
 - [~] UI 走查：三档窗口宽度、12 类状态、200% 字号、键盘可达、深色；无 emoji 图标（主要状态已 E2E 覆盖，100% 字号/三档宽度全量走查未自动化）
 **验收**：CI 绿（含 E2E）；诊断导出物扫描通过。
 
-## 5. P4 浏览器切换 / Cookie 导入导出 / 进阶 / 打包（进行中）
+## 5. P4 浏览器切换 / Cookie 导入导出 / 进阶 / 打包（功能与云打包已完成，待最终 CI 与产物验证）
 - [x] `ExternalBrowserDiscovery`（Chrome / Edge / Yandex / 自定义；Win/macOS/Linux 路径表 + 单测）
 - [x] `CdpLauncher`（专用 user-data-dir + `--remote-debugging-port`）与来源切换器 UI（未安装/未运行/已连接/已附加）
 - [x] Cookie 导入/导出（Netscape 与 JSON；预览确认；0600；日志无明文）
@@ -62,7 +62,7 @@
 - [x] 直播限时录制（无 ENDLIST 轮询刷新 + 时长上限 + 手动停止）
 - [x] E2E 扩展：内置浏览器 iv/referer/base64/hex；手动导入 bad-length/手动密钥；CDP 6 场景
 - [x] electron-builder 配置 `electron-builder.yml` + 三平台图标 `build/icon.*` + `release.yml`（Windows NSIS / macOS universal DMG+zip / Linux AppImage+deb + SHA256SUMS）
-- [ ] 云打包产物验证（下载、启动 smoke、PROGRESS 记录）
+- [ ] 云打包产物验证（checksum 核对、启动 smoke、PROGRESS 记录）；三平台打包 run 52029511368 已成功上传产物
 **验收**：CI 与 release 工作流成功；产物可下载。
 
 ## 6. P5 / Android（仅设计，不实现）
@@ -82,5 +82,6 @@
 - GitHub 网络不稳：git push 常 TLS/端口超时，可用 `/tmp/gh_push.py`（`gh api` 构建提交）推送。
 
 ## 9. 当前状态
-- P0b–P3 已完成并通过 CI；P4 功能已实现（外部浏览器发现/启动、Cookie 导入导出、多轨/字幕、直播限时、32 并发、E2E 扩展）。
-- 正在：等待 CI（run 51962808888）验证新增 E2E；随后用 release 工作流做三平台云打包并记录产物验证；更新 PROGRESS 并同步到手机目录。
+- P0b–P3 已完成并通过 CI；P4 功能已实现并通过对应 CI（外部浏览器发现/启动、Cookie 导入导出、多轨/字幕、直播限时、32 并发），新增 E2E 场景（iv/referer/base64/hex、手动密钥/坏长度、直播、多音轨/字幕、DRM）在 CI run 52035474171 验证中。
+- UI 已于 2026-12-27 按 material-design-3-ui + refactoring-ui 复审（token/对比度/状态/焦点陷阱/响应式/减少动效），本地 typecheck + lint + 156 测试 + build 通过（提交 cdbc340 → 远端 3f6a15a）。
+- 云打包 run 52029511368 已上传 Win/macOS/Linux 三平台产物；本地正在下载 Linux 产物核对 SHA256SUMS 并做启动 smoke，之后更新 PROGRESS 并同步到手机目录。
