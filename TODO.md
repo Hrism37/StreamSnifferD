@@ -2,7 +2,23 @@
 
 > 这是待办的**唯一持久来源**。DSH 的任务清单（todo_write）只在当前会话内保存，清空对话/新会话会丢失；
 > 每次恢复或开新会话时，先读本文件并把清单同步回 todo_write，完成一项就同步更新这里和 PROGRESS.md。
-> 最后更新：2026-12-27 11:10（+08）
+> 最后更新：2026-12-27 11:52（+08）
+
+## 进行中：Android 原生版（用户 m03633/m03675 明确要求，按全部设计 Skill）
+
+- [x] Gradle 工程（AGP 8.7.3 / Kotlin 2.1.0 / Compose BOM 2024.12.01 / minSdk 26 / targetSdk 34）+ 图标资源
+- [x] 纯 Kotlin 核心：HlsParser、KeyFormat、Aes128、Http、SnifferCenter（WebView shouldInterceptRequest + Cookie/Referer/UA）
+- [x] DownloadCenter（分片并发 1..8 默认 6、重试、AES-128 解密、断点续传、合并导出 MediaStore/FileProvider 分享）+ DownloadService 前台服务
+- [x] Compose UI：嗅探/下载/设置三页，<600dp NavigationBar、≥600dp NavigationRail，手动导入、清晰度选择、空状态/错误文案、无障碍描述
+- [x] 子代理 android-tests：HlsParserTest + KeyFormatAndAesTest（42 tests，JVM 编译通过）
+- [x] 子代理 android-ci：`.github/workflows/android.yml` + `release.yml` 新增 android job（APK 重命名上传）
+- [x] 修复 HlsParser IV=0x 前缀与 Widevine/FairPlay/PlayReady UUID KEYFORMAT 识别，补单测
+- [x] 修复 DownloadCenter pause→resume 竞态（join 旧 job 再启动 + CoroutineStart.LAZY）
+- [ ] 推送 main → Android CI 真实构建（本机无 Android SDK，不在本地编译）并修编译错误
+- [ ] 生成 Android release 签名 keystore 并配置 GitHub secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD）
+- [ ] 打 tag 触发 release 产出 APK；下载 APK 核对签名与结构；尽量在真机/模拟器验证 WebView 嗅探 + 下载
+- [ ] 更新文档（README / PROGRESS / PLAN / docs/08 / NOTICE）为 Android 当前状态与已知限制（DASH/fMP4/直播/独立音轨字幕/DRM 不支持）
+- [ ] 同步交付物到 `/storage/emulated/0/DSH/StreamSnifferD`
 
 ## 待用户决定 / 后续可选
 
@@ -11,7 +27,7 @@
 - [ ] 可选：受信任代码签名（需购买 Windows EV/OV 证书与 Apple Developer ID；当前自签名/ad-hoc 仍会触发系统安全提示）
 - [ ] Windows / macOS 实机安装启动验证（云打包已成功、产物已上传；CI 只做 Linux 15s xvfb smoke）
 - [ ] 可选 P5：本地代理抓包（仅设计，默认关闭，不在 MVP）
-- [ ] 可选：Android 版本（已另有设计文档，不在 MVP）
+- [x] Android 版本：用户要求后已开始按设计 Skill 实现（见上方“进行中”）
 - [ ] 三档窗口宽度 / 200% 字号的全量 UI 人工走查（已按设计规范实现并 E2E 覆盖主要流程）
 
 ## 已完成（截至 2026-12-27 10:35）
