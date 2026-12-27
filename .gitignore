@@ -19,3 +19,6 @@ tools/test-station/fixtures/
 
 # 本地输出
 .streamsnifferd/
+
+# electron-builder 产物
+release/

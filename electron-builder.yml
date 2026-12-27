@@ -1,0 +1,50 @@
+appId: com.streamsnifferd.app
+productName: StreamSnifferD
+copyright: Copyright © 2026 Hrism37
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-node/**/*
+  - package.json
+asar: true
+npmRebuild: false
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+mac:
+  icon: build/icon.icns
+  category: public.app-category.utilities
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  identity: null
+  target:
+    - target: dmg
+      arch:
+        - universal
+    - target: zip
+      arch:
+        - universal
+linux:
+  icon: build/icon.png
+  category: AudioVideo
+  maintainer: Hrism37 <Hrism37@users.noreply.github.com>
+  synopsis: HLS media sniffer and downloader (authorized AES-128 content only)
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: StreamSnifferD

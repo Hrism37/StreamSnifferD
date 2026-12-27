@@ -2,8 +2,8 @@
 
 类 IDM 的独立桌面媒体嗅探下载器：内置 Chromium 会话浏览器 / 附加外部 Chromium（CDP）/ 可选代理抓包，专门解决「浏览器能播，外部下载器拿不到密钥或被鉴权拒绝」的 HLS 问题。
 
-> 当前阶段：**设计文档已完成，等待确认后进入 P1 编码**。
-> 仓库（待创建）：`github.com/Hrism37/StreamSnifferD`（通过 `gh api` 推送，GitHub Actions 云构建；本地不跑大编译）。
+> 当前阶段：**P0b–P3 已完成，P4 核心功能已实现（E2E 扩展与三平台云打包验证中）**；逐项状态见 `PROGRESS.md`。
+> 仓库：`https://github.com/Hrism37/StreamSnifferD`（通过 `gh api` 推送，GitHub Actions 云构建；本地不跑大编译）。
 
 ## 合规声明（硬边界）
 
@@ -56,3 +56,16 @@ StreamSnifferD/
 ├─ tools/test-station/  # 本地测试站（Express + ffmpeg 生成脚本 + 播放页）
 └─ .github/workflows/   # CI 与云打包
 ```
+
+## 开发与验证
+
+```bash
+pnpm install
+pnpm typecheck && pnpm lint && pnpm test   # 本地轻量验证
+pnpm fixtures                              # 生成测试站媒体夹具（需 ffmpeg）
+pnpm station                               # 启动本地测试站（默认 8686）
+```
+
+- 重型验证由 CI 完成（`ci.yml`：typecheck / lint / test / build / Playwright Electron E2E）。
+- 云打包：推送 `v*` tag 或手动触发 `Release` 工作流（`release.yml`），在 Windows/macOS/Linux 上生成安装包与 `SHA256SUMS-*.txt`；无签名产物可能触发系统安全提示。
+- 详见 `docs/08-cloud-build-and-android.md`。

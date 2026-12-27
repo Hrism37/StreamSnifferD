@@ -18,7 +18,11 @@
     "test:station": "vitest run tests/integration",
     "test:e2e": "playwright test",
     "fixtures": "node tools/test-station/generate-fixtures.mjs",
-    "station": "node tools/test-station/server.mjs"
+    "station": "node tools/test-station/server.mjs",
+    "dist": "pnpm build && electron-builder --publish never",
+    "dist:win": "pnpm build && electron-builder --win --publish never",
+    "dist:mac": "pnpm build && electron-builder --mac --publish never",
+    "dist:linux": "pnpm build && electron-builder --linux --publish never"
   },
   "dependencies": {
     "lucide-react": "^1.96.0",

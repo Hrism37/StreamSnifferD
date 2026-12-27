@@ -69,7 +69,21 @@ for (const scenario of [
       expect(existsSync(outputPath)).toBe(true);
       expect(readFileSync(outputPath)).toEqual(expectedOutput(scenario, fixturesDir));
     } finally {
-      await app.close().catch(() => undefined);
+      // app.close() 在某些失败路径下可能等不到窗口退出，超时后强制结束驱动进程
+      const closed = app.close().catch(() => undefined);
+      await Promise.race([
+        closed,
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            try {
+              app.process().kill('SIGKILL');
+            } catch {
+              // 已退出
+            }
+            resolve();
+          }, 5_000);
+        }),
+      ]);
       rmSync(workDir, { recursive: true, force: true });
     }
   });

@@ -137,10 +137,13 @@ async function run() {
   }
   const candidate = await waitForCandidate(manager, `/hls/${scenario}/index.m3u8`, 60_000);
   console.log(`[driver] 候选已解析：${candidate.id} ${candidate.url}`);
-  const task = await manager.downloadCandidate(
-    candidate.id,
-    path.join(workDir, scenario),
-    path.join(workDir, `${scenario}-out`),
+  const prepared = await manager.prepareDownload(candidate.id);
+  console.log(
+    `[driver] 下载准备完成：${prepared.playlistUrl}（key=${prepared.media.key ? prepared.media.key.uri : 'none'}，分片 ${prepared.media.segments.length}）`,
+  );
+  let lastTask;
+  const engine = await manager.createEngineForDownload(
+    prepared.candidate,
     {
       ffmpegEnabled: false,
       concurrency: 2,
@@ -149,7 +152,87 @@ async function run() {
       timeoutMs: 8000,
       idleTimeoutMs: 8000,
     },
+    (task) => {
+      lastTask = task;
+      if (task.completedUnits !== undefined) {
+        console.log(
+          `[driver] 进度 ${task.status} ${task.completedUnits}/${task.totalUnits} bytes=${task.bytesDownloaded}${task.error ? ` error=${task.error.code}` : ''}`,
+        );
+      }
+    },
   );
+  let watchdogTimer;
+  const watchdog = new Promise((_, reject) => {
+    watchdogTimer = setTimeout(async () => {
+      console.error('[driver] 看门狗：下载 90s 未完成，输出诊断信息');
+      const observed = Object.keys(manager.observedBodies || {}).map((k) => {
+        const value = manager.observedBodies.get(k);
+        return [k, value ? value.length : 0];
+      });
+      console.error(
+        `[driver] lastTask=${JSON.stringify(
+          lastTask
+            ? {
+                status: lastTask.status,
+                completedUnits: lastTask.completedUnits,
+                totalUnits: lastTask.totalUnits,
+                bytesDownloaded: lastTask.bytesDownloaded,
+                error: lastTask.error || null,
+              }
+            : null,
+        )}`,
+      );
+      console.error(`[driver] observedBodies=${JSON.stringify(observed)}`);
+      try {
+        const stats = await fetch(`${station}/__stats`).then((r) => r.text());
+        console.error(`[driver] station stats=${stats.slice(0, 1000)}`);
+      } catch (e) {
+        console.error(`[driver] station stats 失败：${String(e)}`);
+      }
+      writeResult({
+        ok: false,
+        mode,
+        scenario,
+        error: '下载看门狗超时（90s）',
+        lastTask: lastTask
+          ? {
+              status: lastTask.status,
+              completedUnits: lastTask.completedUnits,
+              totalUnits: lastTask.totalUnits,
+              bytesDownloaded: lastTask.bytesDownloaded,
+              error: lastTask.error || null,
+            }
+          : null,
+        observedBodies: observed,
+      });
+      reject(new Error('下载看门狗超时（90s）'));
+    }, 90_000);
+  });
+  let task;
+  try {
+    task = await Promise.race([
+      engine.startTask({
+        playlistUrl: prepared.playlistUrl,
+        media: prepared.media,
+        workDir: path.join(workDir, scenario),
+        outputBasePath: path.join(workDir, `${scenario}-out`),
+        title: prepared.title,
+        ...(prepared.pageUrl ? { pageUrl: prepared.pageUrl } : {}),
+        ...(prepared.extraTracks ? { extraTracks: prepared.extraTracks } : {}),
+        settings: {
+          ffmpegEnabled: false,
+          concurrency: 2,
+          retries: 3,
+          backoffBaseMs: 20,
+          timeoutMs: 8000,
+          idleTimeoutMs: 8000,
+        },
+      }),
+      watchdog,
+    ]);
+  } finally {
+    clearTimeout(watchdogTimer);
+  }
   writeResult({
     ok: task.status === 'completed',
     mode,

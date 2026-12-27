@@ -39,10 +39,10 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 超时：单 job 15 分钟；concurrency 取消旧 run。
 
 ### `.github/workflows/release.yml`（tag `v*` 或手动 `workflow_dispatch`）
-- 矩阵：windows / macos / ubuntu（`ubuntu-22.04` 取得较旧 glibc 兼容性）。
-- 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never`（Windows NSIS；macOS DMG/zip（无签名则跳过 notarize，注明会触发 Gatekeeper 提示）；Linux AppImage + deb）→ `actions/upload-artifact` 上传 `dist` 产物 + `SHA256SUMS` → `gh release create` 或仅 artifact（按用户选择）。
-- 配置（electron-builder.yml 规划）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/main`、`dist/preload`、`dist/renderer`、package.json；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`（P3 制作）；macOS `hardenedRuntime: false`（无签名阶段）；Linux 目标 AppImage/deb。
-- 产物：`StreamSnifferD-Setup-x.y.z.exe`、`StreamSnifferD-x.y.z-universal.dmg`、`.AppImage`、`.deb` + `SHA256SUMS`。下载后本地不构建，直接在目标机器安装验证。
+- 矩阵：`windows-latest`（win）/ `macos-latest`（mac）/ `ubuntu-22.04`（linux）。
+- 步骤：checkout → pnpm install → `pnpm build` → `pnpm exec electron-builder --publish never --win|--mac|--linux` → `node scripts/checksums.mjs release <platform>` 生成 `SHA256SUMS-<platform>.txt` → `actions/upload-artifact` 上传安装包与校验文件；tag 推送时另起 release job 用 `gh release create/upload` 发布到 GitHub Release（`workflow_dispatch` 只上传 Artifact）。
+- 配置（已落地 `electron-builder.yml`）：`appId: com.streamsnifferd.app`；`productName: StreamSnifferD`；files 仅 `dist/**/*`、`dist-node/**/*`、`package.json`；`asar: true`；不打包 ffmpeg；图标 `build/icon.{ico,icns,png}`；macOS `hardenedRuntime: false`、`identity: null`（无签名）；Linux 目标 AppImage/deb；输出目录 `release/`。
+- 产物（`artifactName: ${productName}-${version}-${os}-${arch}.${ext}`）：`StreamSnifferD-0.1.0-win-x64.exe`、`StreamSnifferD-0.1.0-mac-universal.dmg` / `.zip`、`StreamSnifferD-0.1.0-linux-x64.AppImage` / `.deb` + `SHA256SUMS-<platform>.txt`。下载后本地不构建，直接在目标机器安装验证。
 
 ## 3. 云构建下的 E2E 注意
 - Electron 在 Linux runner 需要 xvfb 与若干库（`libgtk-3-0 libnss3 libasound2 libgbm1` 等）；Playwright 的 Electron 支持可直接 `_electron.launch`。

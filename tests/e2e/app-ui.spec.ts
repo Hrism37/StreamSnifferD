@@ -371,6 +371,12 @@ test('手动导入：坏密钥被拒绝 → 密钥鉴权失败 → 手动密钥�
     await expect(page.getByText('已保存手动密钥', { exact: false })).toBeVisible({ timeout: 15_000 });
 
     await page.locator('[data-testid="nav-sniff"]').click();
+    // 分片同样受 Cookie 保护：重新手动导入并带上测试站登录 Cookie，再次下载
+    await page.locator('[data-testid="manual-import"]').click();
+    await page.locator('#manual-url').fill(`${stationUrl}/hls/cookie/index.m3u8`);
+    await page.locator('#manual-cookie').fill('session=ok');
+    await page.locator('[data-testid="manual-import-submit"]').click();
+    await expect(page.getByText('已导入链接并解析播放列表', { exact: false })).toBeVisible({ timeout: 15_000 });
     const retryCard = page
       .locator('[data-testid="candidate-card"]')
       .filter({ hasText: '/hls/cookie/index.m3u8' })
