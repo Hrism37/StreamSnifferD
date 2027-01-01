@@ -4,8 +4,8 @@
 - [x] 恢复桌面 Electron 工程与桌面 CI，合并双端 release 工作流
 - [x] Android 后端：32 并发/重试/超时、fMP4、直播限时录制、独立音轨/字幕单独导出、速度/ETA、Cookie 导入导出、外部浏览器入口、剪贴板导入
 - [x] Android UI：1DM 风格下载首页、底部/侧边导航、下载列表操作、浏览器页、下载选项弹窗、设置页、浅深色语义配色
-- [ ] Android CI `testDebugUnitTest` + `assembleDebug` 通过（等待云构建）
-- [ ] Desktop checks/E2E 通过（等待云构建）
+- [x] Android CI `testDebugUnitTest` + `assembleDebug` 通过（run 53076679430，commit de57a4b）
+- [x] Desktop checks/E2E 通过（run 53077034735，commit eb63f16）
 - [ ] tag v0.2.0 云发布产物并核对
 - [ ] 真机验证未做项记录
 

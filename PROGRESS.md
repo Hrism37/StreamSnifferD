@@ -7,6 +7,8 @@
 - [x] Android 会话补齐：Cookie JSON/Netscape 导入导出（私有存储、WebView 同步、下载 Cookie 回退合并）、Chrome/Edge/Yandex 打开当前地址（并明示不共享登录态）、剪贴板 m3u8/mpd 链接识别与导入。
 - [x] Android UI 改版为 1DM 风格：下载首页优先；底部 3 项 / ≥600dp NavigationRail；下载列表展示直播/格式/时长/速度/ETA/错误/保存路径与操作；浏览器外部浏览器菜单、可折叠嗅探面板；下载选项弹窗（清晰度/音轨/字幕）；设置页并发/重试/超时/直播上限/Cookie 管理；浅深色独立语义配色。
 - [x] `HlsParserTest` 更新 LL-HLS 忽略行为并新增 EXT-X-MEDIA 用例；Android/桌面构建与测试交给 GitHub Actions 云验证。
+- [x] Android CI 云端验证通过：run `53076679430`（commit `de57a4b`）`testDebugUnitTest` + `assembleDebug` 成功。
+- [x] 桌面 CI 云端验证通过：run `53077034735`（commit `eb63f16`）checks（lint/typecheck/unit+integration/build）与 embedded / cdp / app-ui E2E 全绿；修复候选解析中占位状态被误标为 `parsed` 的竞态（新增 `parsing` 状态）。
 - [ ] Android 真机/模拟器验证 WebView 嗅探、Cookie 导入、直播录制、MediaStore 导出与分享（未验证，不勾选）。
 - [ ] Windows/macOS 实机安装启动验证（云构建通过不等于真机验收）。
 
