@@ -37,7 +37,7 @@ class BrowserSearchTest {
             resolveBrowserInput("localhost:8080/", BrowserSearchEngine.BING),
         )
         assertEquals(
-            "https://localhost/",
+            "https://localhost",
             resolveBrowserInput("localhost", BrowserSearchEngine.BING),
         )
     }
