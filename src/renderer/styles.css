@@ -1045,6 +1045,11 @@ button {
   color: var(--on-success-container);
 }
 
+.status-chip.info {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
 .status-chip.warn {
   background: var(--warning-container);
   color: var(--on-warning-container);

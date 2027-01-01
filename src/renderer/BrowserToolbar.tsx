@@ -51,8 +51,9 @@ function kindLabel(kind: MediaCandidate['kind']): string {
 
 function statusInfo(candidate: MediaCandidate): {
   label: string;
-  tone: 'good' | 'warn' | 'bad';
+  tone: 'good' | 'warn' | 'bad' | 'info';
 } {
+  if (candidate.status === 'parsing') return { label: '解析中', tone: 'info' };
   if (candidate.status === 'parsed') return { label: '已解析', tone: 'good' };
   if (candidate.status === 'unsupported') {
     return {

@@ -312,7 +312,7 @@ export class SessionSniffer {
   private trackDiscoveredMedia(url: string, resourceClass: ReturnType<typeof classifyRequest>): void {
     if (resourceClass === 'hls-playlist') {
       if (!this.library.get(this.candidateId(url))) {
-        this.writeCandidate(url, { kind: 'hls', status: 'parsed' });
+        this.writeCandidate(url, { kind: 'hls', status: 'parsing' });
       }
     } else if (resourceClass === 'dash') {
       if (!this.library.get(this.candidateId(url))) {

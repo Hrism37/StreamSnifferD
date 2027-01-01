@@ -197,6 +197,7 @@ describe('SessionSniffer', () => {
     expect(sniffer.library.list()).toHaveLength(0);
     response(sniffer, 'r1', url, 'application/vnd.apple.mpegurl');
     expect(sniffer.library.list()).toHaveLength(1);
+    expect(sniffer.library.list()[0]?.status).toBe('parsing');
     finished(sniffer, 'r1');
     await tick();
     expect(sniffer.library.list()[0]?.status).toBe('parsed');

@@ -555,6 +555,9 @@ export class SessionManager {
   ): Promise<PreparedDownload> {
     const candidate = this.library.get(candidateId);
     if (!candidate) throw makeError('INTERNAL', `候选不存在：${candidateId}`);
+    if (candidate.status === 'parsing') {
+      throw makeError('INTERNAL', '候选正在解析，请稍后再试。', { retryable: true });
+    }
     if (candidate.status !== 'parsed') {
       const code: ErrorCode = candidate.error?.code ?? 'PLAYLIST_UNSUPPORTED';
       throw makeError(code, candidate.error?.message ?? '该候选暂不支持下载。', {

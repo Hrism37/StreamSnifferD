@@ -122,6 +122,7 @@ export function kindLabel(kind: MediaCandidate['kind']): string {
 }
 
 export function candidateStatus(candidate: MediaCandidate): { label: string; tone: Tone } {
+  if (candidate.status === 'parsing') return { label: '解析中', tone: 'info' };
   if (candidate.status === 'parsed') return { label: '已解析', tone: 'good' };
   if (candidate.status === 'unsupported') {
     return {

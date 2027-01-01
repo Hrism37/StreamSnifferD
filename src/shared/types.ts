@@ -129,7 +129,7 @@ export interface MediaCandidate {
     encrypted: boolean;
   };
   drm?: DrmInfo | null;
-  status: 'parsed' | 'unsupported' | 'error';
+  status: 'parsing' | 'parsed' | 'unsupported' | 'error';
   error?: { code: ErrorCode; message: string; detail?: string };
 }
 
