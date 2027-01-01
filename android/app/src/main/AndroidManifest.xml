@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <queries>
+        <package android:name="com.android.chrome" />
+        <package android:name="com.microsoft.emmx" />
+        <package android:name="ru.yandex.searchplugin" />
+        <package android:name="com.yandex.browser" />
+    </queries>
+
     <application
         android:name=".StreamSnifferApp"
         android:allowBackup="false"

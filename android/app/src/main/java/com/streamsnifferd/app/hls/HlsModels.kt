@@ -26,6 +26,20 @@ data class HlsVariant(
     val bandwidth: Long? = null,
     val resolution: String? = null,
     val codecs: String? = null,
+    val audioGroup: String? = null,
+    val subtitleGroup: String? = null,
+)
+
+/** EXT-X-MEDIA 中的独立音轨/字幕轨。 */
+data class HlsRendition(
+    val type: String,
+    val groupId: String,
+    val name: String,
+    val language: String? = null,
+    val uri: String? = null,
+    val isDefault: Boolean = false,
+    val autoselect: Boolean = false,
+    val forced: Boolean = false,
 )
 
 data class MediaPlaylist(
@@ -44,6 +58,8 @@ data class MediaPlaylist(
 data class MasterPlaylist(
     val baseUrl: String,
     val variants: List<HlsVariant>,
+    val audioRenditions: List<HlsRendition> = emptyList(),
+    val subtitleRenditions: List<HlsRendition> = emptyList(),
     val hasDrm: Boolean,
     val drmMessage: String?,
 )

@@ -565,7 +565,7 @@ class HlsParserTest {
     // ---------- 错误处理 ----------
 
     @Test
-    fun unsupportedTagsThrow() {
+    fun llHlsTagsAreIgnoredForCompleteSegments() {
         val tags = listOf(
             "#EXT-X-PART:DURATION=1.0,URI=\"part0.m4s\"",
             "#EXT-X-PART-INF:PART-TARGET=1.0",
@@ -577,10 +577,35 @@ class HlsParserTest {
 
         for (tag in tags) {
             val text = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n$tag\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST"
-            val error = expectPlaylistError { HlsParser.parse(text, BASE_URL) }
-            val tagName = tag.substringBefore(':')
-            assertTrue("message should mention $tagName, was ${error.message}", error.message!!.contains(tagName))
+            val media = parseMedia(text)
+            assertEquals(1, media.segments.size)
+            assertEquals("https://example.com/live/seg.ts", media.segments[0].uri)
         }
+    }
+
+    @Test
+    fun masterPlaylistParsesAudioAndSubtitleRenditions() {
+        val text = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../audio/index.m3u8"
+            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="中文",LANGUAGE="zh",DEFAULT=NO,AUTOSELECT=YES,FORCED=NO,URI="../subs/index.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720,AUDIO="aac",SUBTITLES="subs"
+            ../v720/index.m3u8
+        """.trimIndent()
+
+        val master = parseMaster(text)
+
+        assertEquals(1, master.variants.size)
+        assertEquals("aac", master.variants[0].audioGroup)
+        assertEquals("subs", master.variants[0].subtitleGroup)
+        assertEquals(1, master.audioRenditions.size)
+        assertEquals("English", master.audioRenditions[0].name)
+        assertTrue(master.audioRenditions[0].isDefault)
+        assertEquals("https://example.com/audio/index.m3u8", master.audioRenditions[0].uri)
+        assertEquals(1, master.subtitleRenditions.size)
+        assertEquals("中文", master.subtitleRenditions[0].name)
+        assertFalse(master.subtitleRenditions[0].isDefault)
+        assertEquals("https://example.com/subs/index.m3u8", master.subtitleRenditions[0].uri)
     }
 
     @Test

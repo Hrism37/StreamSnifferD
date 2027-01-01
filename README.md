@@ -1,28 +1,46 @@
 # StreamSnifferD
 
-> **状态：桌面版项目已叫停（2026-12-27）。** 用户要求删除原桌面 Electron 工程，只保留可复用于「1DM 式下载管理器 + 内置浏览器」Android 应用的工程文件。后续开发请用新的目标/项目名推进。
+类 1DM 的跨端 HLS 媒体嗅探与下载器：桌面端（Electron + React + TypeScript）与 Android 原生端（Kotlin + Jetpack Compose）共用同一套功能目标与本地测试站。
 
-本仓库现保留：
+> 仅处理你有权访问和保存的内容；只支持基础 HLS AES-128，不实现、不绕过任何 DRM，不破解付费墙，不伪造授权。遇到 SAMPLE-AES、Widevine、FairPlay、PlayReady、SESSION-KEY 或许可证服务器会明确提示不支持并停止。
+
+## 功能
+
+- **嗅探**：内置浏览器（桌面 Chromium WebContentsView / Android WebView）自动捕获 m3u8、MPD 与许可地址；桌面额外支持外部 Chrome / Edge / Yandex CDP 附着；两端均支持手动导入 m3u8（URL、Cookie、Referer、UA、手动 AES-128 密钥）。
+- **下载**：最多 32 并发、重试与超时配置、BYTERANGE、断点续传、暂停/继续/取消/重试、速度与 ETA；TS 顺序合并，fMP4（EXT-X-MAP）先写初始化段再合并为 .mp4。
+- **直播**：无 ENDLIST 的播放列表会持续轮询录制，达到设置的时长上限、遇到 ENDLIST 或长时间没有新分片时停止并保存已录内容。
+- **多轨**：解析 HLS 主列表的独立音轨与字幕；Android 无内置 ffmpeg，音轨与 WebVTT 字幕单独导出（不混流）；桌面可调用本地 ffmpeg remux/封装。
+- **Cookie**：JSON 与 Netscape cookie.txt 导入导出；Android 使用私有存储，桌面 0600 权限与预览确认；日志脱敏。Android 外部浏览器不共享 App 内登录会话（系统限制），可用显式 Cookie 导入或剪贴板/手动导入播放列表链接。
+- **界面**：1DM 风格；Android 默认进入下载首页，手机底部「下载 / 浏览器 / 设置」，≥600dp 使用 NavigationRail；桌面六页面 + 托盘/剪贴板/诊断。浅色与深色独立语义配色，空/错误/加载状态完整。
+
+## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `android/` | Kotlin + Jetpack Compose 原生 Android 工程（minSdk 26 / targetSdk 34），内置 WebView 嗅探 HLS、手动导入、AES-128 解密分片下载、前台服务、历史/分享、设置；可直接作为新 Android 项目的起点 |
-| `tools/test-station/` | 本地 HLS 测试站：`generate-fixtures.mjs`（ffmpeg 生成加密流/密钥/多场景夹具）、`server.mjs`（Express 路由 + 鉴权/Cookie/Referer/轮换 IV 等场景）、`public/` 页面、`fixtures/`（本地生成，不提交） |
-| `docs/03-key-and-decrypt.md`、`docs/05-test-station.md`、`docs/08-cloud-build-and-android.md` | 密钥获取/解密、测试站、云构建与 Android 设计说明 |
-| `.github/workflows/android.yml` | Android CI：`gradle testDebugUnitTest` + `assembleDebug`，上传 `streamsnifferd-android-debug` |
-| `.github/workflows/release.yml` | Android Release：tag `v*` 触发签名 APK 构建（需要仓库 secrets `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）并发布 GitHub Release |
-| `LICENSE` / `NOTICE.md` | MIT 许可与来源说明 |
+| `src/`、`tests/`、`scripts/` | 桌面 Electron 主进程、preload、React 渲染层与 Vitest/Playwright 测试 |
+| `android/` | Kotlin + Jetpack Compose 原生 Android 工程（minSdk 26 / targetSdk 34，当前 0.2.0） |
+| `tools/test-station/` | 本地 HLS 测试站：生成 AES-128/明文/轮换/IV/fMP4/BYTERANGE/主列表/直播/音轨/字幕/DRM 夹具；Express 路由与 hls.js 播放页 |
+| `docs/` | 架构、会话桥接、密钥解密、MVP 计划、测试站、风险合规、UI、云构建与 Android |
+| `.github/workflows/` | `ci.yml` 桌面检查 + 三路 E2E；`android.yml` Android 单测 + debug APK；`release.yml` 双端构建与 GitHub Release |
+| `PLAN.md` / `PROGRESS.md` / `TODO.md` | 计划、进度看板与持久待办 |
 
-已删除：`src/`、`tests/`、`scripts/`、`build/`、`dist/`、`dist-node/`、`node_modules/`、桌面 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`electron-builder.yml`、`tsconfig.*`、`vite.config.mts`、`vitest.config.ts`、`playwright.config.ts`、`eslint.config.mjs`、桌面 CI（`ci.yml`）与桌面 Release 工作流、`PLAN.md`、`PROGRESS.md`、`TODO.md`。
+## 构建与测试
 
-## 合规边界
+不在本机跑编译、打包或重型 E2E；由 GitHub Actions 云端构建：
 
-仅处理用户有权访问和下载的内容；只支持基础 HLS AES-128，不实现、不绕过 Widevine / FairPlay / PlayReady 等 DRM，不破解付费墙，不伪造授权。遇到 DRM、许可证服务器或无法在授权会话内获取密钥时明确提示不支持并停止。
+- `.github/workflows/ci.yml`：pnpm install → lint → typecheck → fixtures → 单元/集成测试 → build；E2E 矩阵 `[embedded, cdp, app-ui]`。
+- `.github/workflows/android.yml`：Gradle 8.9 + JDK 17 → `testDebugUnitTest` → `assembleDebug` → 上传 debug APK。
+- `.github/workflows/release.yml`：tag `v*` 触发 Windows NSIS / macOS universal DMG+zip / Linux AppImage+deb + Android release APK；按平台生成 SHA256SUMS，Android APK 需仓库 secrets `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
 
-## 下一步方向（用户指定）
+本地轻量验证（不把日志/产物提交仓库）：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`node tools/test-station/generate-fixtures.mjs`。Android 单测与 APK 构建见 `android/app/src/test` 与云端 Actions。
 
-把 Android 版改成类似 1DM 的体验：App 主体是下载管理器（任务/历史/设置），内置完整浏览器（多标签、历史/书签、后退前进刷新、主页），网页播放视频时自动嗅探 HLS 并出现「可下载资源」入口，可预览/选清晰度/下载；手机用底部导航、平板自适应。
+## 已知边界与未验证项
 
-## 构建
+- 不支持 DASH（MPD）、SAMPLE-AES/Widevine/FairPlay/PlayReady 等 DRM、把独立音轨混流进视频。
+- Android 无法附着外部 Chrome/Edge/Yandex 浏览器会话（系统沙箱无扩展/CDP），外部浏览器仅用于打开当前地址；登录态通过内置 WebView + Cookie 导入显式获取。
+- Android 直播录制时长上限默认 1800 秒，可在设置中调整。
+- Linux 产物只做 15 秒启动 smoke；Windows/macOS 真实机器安装启动、Android 真机/模拟器安装与完整嗅探下载流程仍需人工验证，CI 通过不代表已真机验收。
 
-本地不跑大编译；通过 GitHub Actions 云端构建。签名 keystore 存在 GitHub Secrets 中，本地 `android/keystore/` 为空。
+## 许可
+
+MIT，见 `LICENSE`；第三方来源与参考见 `NOTICE.md`。

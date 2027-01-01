@@ -9,9 +9,9 @@ import android.graphics.Color
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebChromeClient.CustomViewCallback
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebChromeClient.CustomViewCallback
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -21,14 +21,17 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -51,16 +55,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,16 +75,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.streamsnifferd.app.browser.ClipboardMonitor
 import com.streamsnifferd.app.download.DownloadCenter
+import com.streamsnifferd.app.download.DownloadOptions
+import com.streamsnifferd.app.hls.HlsRendition
 import com.streamsnifferd.app.hls.HlsVariant
+import com.streamsnifferd.app.net.CookieStore
 import com.streamsnifferd.app.sniff.MediaCandidate
 import com.streamsnifferd.app.sniff.SnifferCenter
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 private enum class MainTab(val label: String) {
-    SNIFF("嗅探"),
     DOWNLOADS("下载"),
+    BROWSER("浏览器"),
     SETTINGS("设置"),
 }
 
@@ -89,10 +100,12 @@ fun StreamSnifferAppRoot() {
     val candidates by SnifferCenter.candidates.collectAsStateWithLifecycle()
     val pageUrl by SnifferCenter.pageUrl.collectAsStateWithLifecycle()
     val tasks by DownloadCenter.tasks.collectAsStateWithLifecycle()
+    val clipboardUrl by ClipboardMonitor.url.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var tab by rememberSaveable { mutableStateOf(MainTab.SNIFF) }
+    var tab by rememberSaveable { mutableStateOf(MainTab.DOWNLOADS) }
     var showImportDialog by remember { mutableStateOf(false) }
     var variantCandidate by remember { mutableStateOf<MediaCandidate?>(null) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -105,6 +118,19 @@ fun StreamSnifferAppRoot() {
         }
     }
 
+    LaunchedEffect(clipboardUrl) {
+        val url = clipboardUrl ?: return@LaunchedEffect
+        SnifferCenter.manualImport(
+            url = url,
+            referer = null,
+            cookie = CookieStore.cookieHeaderFor(url),
+            userAgent = null,
+            manualKeyText = null,
+        )
+        showMessage("已从剪贴板导入播放列表，正在解析。")
+        ClipboardMonitor.clear()
+    }
+
     fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -114,9 +140,27 @@ fun StreamSnifferAppRoot() {
         }
     }
 
-    fun enqueueDownload(candidate: MediaCandidate, variant: HlsVariant? = null) {
+    fun enqueueDownload(
+        candidate: MediaCandidate,
+        variant: HlsVariant? = null,
+        audio: HlsRendition? = null,
+        subtitle: HlsRendition? = null,
+    ) {
         requestNotificationPermission()
-        DownloadCenter.startDownload(candidate, variant?.uri, variant?.let { variantLabel(it) })
+        val variantLabel = variant?.let { variantLabel(it) }
+        val options = DownloadOptions(
+            variantLabel = variantLabel,
+            audioUri = audio?.uri,
+            audioLabel = audio?.let { renditionLabel(it) },
+            subtitleUri = subtitle?.uri,
+            subtitleLabel = subtitle?.let { renditionLabel(it) },
+        )
+        DownloadCenter.startDownload(
+            candidate = candidate,
+            variantUri = variant?.uri,
+            variantLabel = variantLabel,
+            options = options,
+        )
         showMessage("已加入下载队列，可在“下载”页查看进度。")
     }
 
@@ -135,19 +179,18 @@ fun StreamSnifferAppRoot() {
         )
     }
 
-    BackHandler(enabled = tab == MainTab.SNIFF) {
-        if (fullscreenController.isFullscreen) {
-            fullscreenController.hide()
-        } else if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            (context as? Activity)?.finish()
+    BackHandler {
+        when {
+            tab == MainTab.BROWSER && fullscreenController.isFullscreen -> fullscreenController.hide()
+            tab == MainTab.BROWSER && webView.canGoBack() -> webView.goBack()
+            tab != MainTab.DOWNLOADS -> tab = MainTab.DOWNLOADS
+            else -> (context as? Activity)?.finish()
         }
     }
 
     val title = when (tab) {
-        MainTab.SNIFF -> "嗅探"
-        MainTab.DOWNLOADS -> "下载任务"
+        MainTab.DOWNLOADS -> "下载"
+        MainTab.BROWSER -> "浏览器"
         MainTab.SETTINGS -> "设置"
     }
 
@@ -160,15 +203,12 @@ fun StreamSnifferAppRoot() {
                     title = { Text(title) },
                     actions = {
                         when (tab) {
-                            MainTab.SNIFF -> TextButton(onClick = { showImportDialog = true }) {
-                                Text("手动导入")
+                            MainTab.DOWNLOADS -> TextButton(onClick = { showClearHistoryConfirm = true }) {
+                                Text("清除历史")
                             }
 
-                            MainTab.DOWNLOADS -> TextButton(onClick = {
-                                DownloadCenter.clearHistory()
-                                showMessage("已清除历史下载记录。")
-                            }) {
-                                Text("清除历史")
+                            MainTab.BROWSER -> TextButton(onClick = { showImportDialog = true }) {
+                                Text("手动导入")
                             }
 
                             MainTab.SETTINGS -> Unit
@@ -206,13 +246,13 @@ fun StreamSnifferAppRoot() {
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxSize()) {
-                    // 嗅探页始终保留在组合中，切到其他标签页时内置浏览器不会丢登录/播放状态。
+                    // 浏览器页始终保留在组合中，切到其他标签页时内置 WebView 不会丢登录/播放状态。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = if (tab == MainTab.SNIFF) 1f else 0f }
+                            .graphicsLayer { alpha = if (tab == MainTab.BROWSER) 1f else 0f }
                             .then(
-                                if (tab == MainTab.SNIFF) {
+                                if (tab == MainTab.BROWSER) {
                                     Modifier
                                 } else {
                                     Modifier
@@ -231,13 +271,16 @@ fun StreamSnifferAppRoot() {
                             webView = webView,
                             candidates = candidates,
                             pageUrl = pageUrl,
-                            enabled = tab == MainTab.SNIFF,
+                            enabled = tab == MainTab.BROWSER,
                             canGoBack = canGoBack,
                             canGoForward = canGoForward,
                             onGoBack = { webView.goBack() },
                             onGoForward = { webView.goForward() },
                             onDownload = { candidate ->
-                                if (candidate.variants.isEmpty()) {
+                                if (candidate.variants.isEmpty() &&
+                                    candidate.audioRenditions.isEmpty() &&
+                                    candidate.subtitleRenditions.isEmpty()
+                                ) {
                                     enqueueDownload(candidate)
                                 } else {
                                     variantCandidate = candidate
@@ -247,9 +290,14 @@ fun StreamSnifferAppRoot() {
                         )
                     }
                     when (tab) {
-                        MainTab.DOWNLOADS -> DownloadsScreen(tasks = tasks, onMessage = ::showMessage)
+                        MainTab.DOWNLOADS -> DownloadsScreen(
+                            tasks = tasks,
+                            onMessage = ::showMessage,
+                            onOpenBrowser = { tab = MainTab.BROWSER },
+                        )
+
                         MainTab.SETTINGS -> SettingsScreen(onMessage = ::showMessage)
-                        MainTab.SNIFF -> Unit
+                        MainTab.BROWSER -> Unit
                     }
                 }
             }
@@ -267,21 +315,39 @@ fun StreamSnifferAppRoot() {
         )
     }
 
+    if (showClearHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            title = { Text("清除下载历史") },
+            text = { Text("将移除已结束的任务记录并清理未完成任务的分片；已保存的视频文件不会删除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    DownloadCenter.clearHistory()
+                    showClearHistoryConfirm = false
+                    showMessage("已清除下载历史记录。")
+                }) { Text("清除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirm = false }) { Text("取消") }
+            },
+        )
+    }
+
     variantCandidate?.let { candidate ->
-        VariantDialog(
+        DownloadOptionsDialog(
             candidate = candidate,
             onDismiss = { variantCandidate = null },
-            onPick = { variant ->
+            onSubmit = { variant, audio, subtitle ->
                 variantCandidate = null
-                enqueueDownload(candidate, variant)
+                enqueueDownload(candidate, variant, audio, subtitle)
             },
         )
     }
 }
 
 private fun tabIcon(tab: MainTab) = when (tab) {
-    MainTab.SNIFF -> Icons.Default.Search
     MainTab.DOWNLOADS -> Icons.Default.List
+    MainTab.BROWSER -> Icons.Default.Search
     MainTab.SETTINGS -> Icons.Default.Settings
 }
 
@@ -295,6 +361,15 @@ private fun variantLabel(variant: HlsVariant): String {
         }
     }
     return if (bandwidth != null) "$resolution · $bandwidth" else resolution
+}
+
+private fun renditionLabel(rendition: HlsRendition): String {
+    val base = if (!rendition.language.isNullOrBlank() && rendition.language != rendition.name) {
+        "${rendition.name} (${rendition.language})"
+    } else {
+        rendition.name
+    }
+    return if (rendition.isDefault) "$base · 默认" else base
 }
 
 private fun createSnifferWebView(
@@ -415,7 +490,7 @@ private fun ManualImportDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
                     value = url,
@@ -446,6 +521,7 @@ private fun ManualImportDialog(
                     value = cookie,
                     onValueChange = { cookie = it },
                     label = { Text("Cookie（可选）") },
+                    supportingText = { Text("留空则自动使用已导入的 Cookie / 内置浏览器 Cookie。") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -483,18 +559,39 @@ private fun ManualImportDialog(
 }
 
 @Composable
-private fun VariantDialog(
+private fun DownloadOptionsDialog(
     candidate: MediaCandidate,
     onDismiss: () -> Unit,
-    onPick: (HlsVariant) -> Unit,
+    onSubmit: (HlsVariant, HlsRendition?, HlsRendition?) -> Unit,
 ) {
+    val variants = remember(candidate.variants) {
+        candidate.variants.sortedByDescending { it.bandwidth ?: 0L }
+    }
+    if (variants.isEmpty()) return
+    var selectedUri by remember(candidate.url) { mutableStateOf(variants.first().uri) }
+    val selectedVariant = variants.firstOrNull { it.uri == selectedUri } ?: variants.first()
+    val allAudio = candidate.audioRenditions.filter { it.uri != null }
+    val audioChoices = allAudio.filter {
+        selectedVariant.audioGroup == null || it.groupId == selectedVariant.audioGroup
+    }.ifEmpty { allAudio }
+    val allSubtitles = candidate.subtitleRenditions.filter { it.uri != null }
+    val subtitleChoices = allSubtitles.filter {
+        selectedVariant.subtitleGroup == null || it.groupId == selectedVariant.subtitleGroup
+    }.ifEmpty { allSubtitles }
+    var audioUri by remember(candidate.url, selectedVariant.uri) {
+        mutableStateOf<String?>(audioChoices.firstOrNull { it.isDefault }?.uri ?: audioChoices.firstOrNull()?.uri)
+    }
+    var subtitleUri by remember(candidate.url, selectedVariant.uri) {
+        mutableStateOf<String?>(null)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择清晰度") },
+        title = { Text("下载选项") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     candidate.title,
@@ -503,14 +600,102 @@ private fun VariantDialog(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                candidate.variants.sortedByDescending { it.bandwidth ?: 0L }.forEach { variant ->
-                    TextButton(
-                        onClick = { onPick(variant) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(variantLabel(variant)) }
+                Text(
+                    "清晰度",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                variants.forEach { variant ->
+                    ChoiceRow(
+                        label = variantLabel(variant),
+                        selected = selectedVariant.uri == variant.uri,
+                        onClick = { selectedUri = variant.uri },
+                    )
                 }
+                if (audioChoices.isNotEmpty()) {
+                    Text(
+                        "音轨（单独导出，不混流）",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    ChoiceRow(
+                        label = "不下载",
+                        selected = audioUri == null,
+                        onClick = { audioUri = null },
+                    )
+                    audioChoices.forEach { rendition ->
+                        ChoiceRow(
+                            label = "${renditionLabel(rendition)} · 单独保存",
+                            selected = audioUri == rendition.uri,
+                            onClick = { audioUri = rendition.uri },
+                        )
+                    }
+                }
+                if (subtitleChoices.isNotEmpty()) {
+                    Text(
+                        "字幕（单独导出 WebVTT）",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    ChoiceRow(
+                        label = "不下载",
+                        selected = subtitleUri == null,
+                        onClick = { subtitleUri = null },
+                    )
+                    subtitleChoices.forEach { rendition ->
+                        ChoiceRow(
+                            label = "${renditionLabel(rendition)} · 单独保存",
+                            selected = subtitleUri == rendition.uri,
+                            onClick = { subtitleUri = rendition.uri },
+                        )
+                    }
+                }
+                if (candidate.media?.endList == false) {
+                    Text(
+                        "直播流会持续录制，达到设置中的时长上限后自动停止并保存。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (candidate.media?.hasMap == true) {
+                    Text(
+                        "fMP4 会把初始化段与媒体分片按顺序合并为 .mp4。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    "选择独立音轨或字幕后会分别导出为单独文件，不会混流进视频。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = {
+            TextButton(onClick = {
+                val audio = audioChoices.firstOrNull { it.uri == audioUri }
+                val subtitle = subtitleChoices.firstOrNull { it.uri == subtitleUri }
+                onSubmit(selectedVariant, audio, subtitle)
+            }) { Text("开始下载") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+    }
 }

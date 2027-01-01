@@ -88,6 +88,7 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 测试站（`tools/test-station`）可被 Android 模拟器/真机通过局域网访问（注意绑定地址与 CORS 配置）。
 
 ### 5.5 当前实现（android/ 模块）
+> 2027-01-01 更新：本节旧的「1–8 并发、不支持 fMP4/直播/多轨」描述已过时，最新实现边界见文末 §7。
 - 工程：AGP 8.7.3 / Kotlin 2.1.0 / Compose BOM 2024.12.01，minSdk 26 / targetSdk 34；Gradle 由 CI 的 `gradle/actions/setup-gradle@v4`（8.9）驱动，仓库不提交 wrapper jar；本机无 Android SDK，不在本地编译。
 - 纯 Kotlin 核心：`hls/HlsParser.kt`（主/媒体播放列表解析、BYTERANGE、EXT-X-MAP、AES-128 key/IV；`IV=0x...` 已支持）、`keys/KeyFormat.kt` + `keys/Aes128.kt`（hex/Base64/data URI、IV 显式或 media sequence 大端、AES/CBC/PKCS5Padding）、`net/Http.kt`（OkHttp + Cookie/Referer/UA/Origin 会话头）。
 - 嗅探：`sniff/SnifferCenter.kt` 通过内置 WebView 的 `shouldInterceptRequest` 捕获 `.m3u8` / `.mpd` / 许可地址；行为是 URL 级拦截（不读取响应体），随后用 WebView 的 `CookieManager.getCookie` 与拦截头去重取播放列表；DASH/DRM 直接标为不支持。另有手动导入对话框（URL/Referer/Cookie/UA/手动 key）。
@@ -100,3 +101,13 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 应用与代码采用 MIT 许可（2026-12-27 用户确认；见仓库根 `LICENSE`，Copyright © 2026 Hrism37；`package.json` `license` 为 `MIT`）。
 - 依赖许可：Electron（MIT）、React（MIT）、hls.js（Apache-2.0，仅测试页）、Express（MIT）、undici（MIT）、lucide-react（ISC）、zod（MIT）。electron-builder（MIT）。
 - 若参考了任何开源项目设计思路，在 `NOTICE.md` 注明项目与用途，不复制受限代码。
+
+## 7. 2027-01-01 双端恢复与补齐
+
+- 桌面端：恢复被 8769b59 删除的 Electron/React 源码、测试、脚本与桌面 workflow；`release.yml` 合并为 Windows/macOS/Linux + Android 的完整发布流程，`ci.yml` 恢复 lint/typecheck/单测集成/build 与 embedded/cdp/app-ui 三路 E2E。
+- Android 后端：HLS 解析支持 EXT-X-MEDIA 独立音轨/字幕与 fMP4（EXT-X-MAP）；移除 LL-HLS 标签拒绝逻辑（忽略不完整分片标签，仅下载完整分片）；直播播放列表轮询录制并支持时长上限/15 秒无新分片停止；AES-128 手动密钥、密钥轮换、BYTERANGE、断点续传、失败重试。
+- Android 下载：并发 1–32（默认 8）、重试 0–20（默认 5）、超时 5–120 秒（默认 30）、直播最长录制 1–86400 秒（默认 1800）；fMP4 输出 .mp4，TS 输出 .ts；独立音轨与 WebVTT 字幕分别导出（不混流），附加轨道失败只记录警告、不让主视频失败；速度/ETA/格式/直播/音轨字幕路径写入任务与历史 JSON。
+- Android 会话：新增 `CookieStore`（JSON/Netscape 导入导出、同步 WebView、私有存储、下载请求回退合并）、`BrowserLauncher`（Chrome/Edge/Yandex 打开当前地址，安装包名查询）、`ClipboardMonitor`（仅识别剪贴板中的 m3u8/mpd 链接）；外部浏览器不共享 App 登录态已在 UI 明示。
+- Android UI：改为 1DM 风格下载首页优先，底部/侧边导航为「下载 / 浏览器 / 设置」；下载页列表化并显示状态、进度、速度、ETA、格式、直播、音轨/字幕分享；浏览器页保留常驻 WebView，新增剪贴板/手动导入、外部浏览器菜单与可折叠嗅探面板；下载选项弹窗支持清晰度、音轨、字幕选择；设置页支持并发/重试/超时/直播上限、Cookie 导入（文本/文件）/导出/清除、隐私与历史；浅深色独立语义配色，触控目标≥48dp，宽屏内容限宽约 720dp。
+- 版本：桌面 `package.json` 与 Android `versionName` 升至 `0.2.0`（Android `versionCode = 3`）。
+- 未验证项：未在本地编译/运行 Android；真机 WebView 嗅探、MediaStore 导出、分享、直播录制与文件播放需安装 APK 后人工确认；Windows/macOS 安装启动仍需真实机器验证；CI 仅验证编译、测试与 Linux 15 秒 smoke。

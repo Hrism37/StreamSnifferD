@@ -5,17 +5,10 @@ import java.net.URL
 
 /**
  * Android 端 HLS 解析器（m3u8 主列表 / 媒体列表）。
- * 边界与桌面端一致：支持基础 AES-128 与未加密流；DASH、DRM、fMP4(EXT-X-MAP)、直播与 LL-HLS 不下载。
+ * 支持基础 AES-128、未加密流、EXT-X-MAP(fMP4)、直播播放列表以及独立音轨/字幕轨；
+ * DASH 和 DRM 仍明确拒绝。LL-HLS 的 PART/PRELOAD 标签会被忽略（只使用完整分片）。
  */
 object HlsParser {
-    private val UNSUPPORTED_PREFIXES = listOf(
-        "#EXT-X-PART:",
-        "#EXT-X-PART-INF:",
-        "#EXT-X-PRELOAD-HINT:",
-        "#EXT-X-RENDITION-REPORT:",
-        "#EXT-X-SKIP:",
-        "#EXT-X-SERVER-CONTROL:",
-    )
     private val BYTE_RANGE_REGEX = Regex("^(\\d+)(?:@(\\d+))?$")
     private val IV_REGEX = Regex("^[0-9a-fA-F]{1,32}$")
     private const val SESSION_KEY_MESSAGE = "该播放列表声明了 EXT-X-SESSION-KEY（DRM 会话密钥），本工具不支持下载。"
@@ -36,11 +29,34 @@ object HlsParser {
 
     private fun parseMaster(lines: List<String>, baseUrl: String): MasterPlaylist {
         val variants = mutableListOf<HlsVariant>()
+        val audioRenditions = mutableListOf<HlsRendition>()
+        val subtitleRenditions = mutableListOf<HlsRendition>()
         var pendingStream: Map<String, String>? = null
         var drmMessage: String? = null
         for (line in lines) {
             when {
                 line.startsWith("#EXT-X-SESSION-KEY:") -> drmMessage = SESSION_KEY_MESSAGE
+                line.startsWith("#EXT-X-MEDIA:") -> {
+                    val attrs = parseAttributes(line.substringAfter(':'))
+                    val type = attrs["TYPE"]?.uppercase() ?: continue
+                    if (type != "AUDIO" && type != "SUBTITLES") continue
+                    val groupId = attrs["GROUP-ID"]?.takeIf { it.isNotBlank() } ?: continue
+                    val name = attrs["NAME"]?.takeIf { it.isNotBlank() }
+                        ?: attrs["LANGUAGE"]?.takeIf { it.isNotBlank() }
+                        ?: groupId
+                    val rawUri = attrs["URI"]?.takeIf { it.isNotBlank() }
+                    val rendition = HlsRendition(
+                        type = type,
+                        groupId = groupId,
+                        name = name,
+                        language = attrs["LANGUAGE"],
+                        uri = rawUri?.let { resolveUri(it, baseUrl) },
+                        isDefault = attrs["DEFAULT"].equals("YES", ignoreCase = true),
+                        autoselect = attrs["AUTOSELECT"].equals("YES", ignoreCase = true),
+                        forced = attrs["FORCED"].equals("YES", ignoreCase = true),
+                    )
+                    if (type == "AUDIO") audioRenditions.add(rendition) else subtitleRenditions.add(rendition)
+                }
                 line.startsWith("#EXT-X-STREAM-INF:") -> pendingStream = parseAttributes(line.substringAfter(':'))
                 line.startsWith("#") -> continue
                 else -> {
@@ -52,6 +68,8 @@ object HlsParser {
                             bandwidth = attrs["BANDWIDTH"]?.toLongOrNull() ?: attrs["AVERAGE-BANDWIDTH"]?.toLongOrNull(),
                             resolution = attrs["RESOLUTION"],
                             codecs = attrs["CODECS"],
+                            audioGroup = attrs["AUDIO"],
+                            subtitleGroup = attrs["SUBTITLES"],
                         ),
                     )
                 }
@@ -60,6 +78,8 @@ object HlsParser {
         return MasterPlaylist(
             baseUrl = baseUrl,
             variants = variants,
+            audioRenditions = audioRenditions,
+            subtitleRenditions = subtitleRenditions,
             hasDrm = drmMessage != null,
             drmMessage = drmMessage,
         )
@@ -111,7 +131,10 @@ object HlsParser {
                         val attrs = parseAttributes(line.substringAfter(':'))
                         val uri = attrs["URI"]?.takeIf { it.isNotBlank() }
                             ?: throw AppException("PLAYLIST_UNSUPPORTED", "EXT-X-MAP 缺少 URI。")
-                        val br = attrs["BYTERANGE"]?.let { parseByteRange(it) }
+                        val br = attrs["BYTERANGE"]?.let { text ->
+                            val parsed = parseByteRange(text)
+                            if (parsed.offset >= 0) parsed else parsed.copy(offset = 0)
+                        }
                         pendingMap = HlsMap(uri = resolveUri(uri, baseUrl), byteRange = br)
                         mapSeen = true
                     }
@@ -144,13 +167,9 @@ object HlsParser {
                         }
                     }
 
-                    else -> {
-                        val unsupported = UNSUPPORTED_PREFIXES.firstOrNull { line.startsWith(it) }
-                        if (unsupported != null) {
-                            val tag = unsupported.removeSuffix(":")
-                            throw AppException("PLAYLIST_UNSUPPORTED", "播放列表包含暂不支持的标签：$tag")
-                        }
-                    }
+                    // LL-HLS 的 PART/PRELOAD/SERVER-CONTROL/RENDITION-REPORT 等标签不参与下载，
+                    // 忽略它们并仅使用完整分片；其他未知标签按 HLS 规范也可安全忽略。
+                    else -> Unit
                 }
                 continue
             }

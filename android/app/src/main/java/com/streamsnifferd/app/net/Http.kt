@@ -19,19 +19,48 @@ data class HttpResponseData(
 
 /** 统一网络访问：Cookie/Referer/UA 等会话头由调用方给出。 */
 object Http {
-    val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
+    @Volatile
+    private var timeoutSeconds: Int = 30
+
+    @Volatile
+    private var cachedClient: OkHttpClient? = null
+
+    val client: OkHttpClient
+        get() {
+            cachedClient?.let { return it }
+            synchronized(this) {
+                cachedClient?.let { return it }
+                val timeout = timeoutSeconds.coerceIn(5, 120).toLong()
+                val built = OkHttpClient.Builder()
+                    .connectTimeout(timeout, TimeUnit.SECONDS)
+                    .readTimeout(timeout, TimeUnit.SECONDS)
+                    .writeTimeout(timeout, TimeUnit.SECONDS)
+                    .followRedirects(true)
+                    .followSslRedirects(true)
+                    .build()
+                cachedClient = built
+                return built
+            }
+        }
+
+    /** 设置连接/读取/写入超时秒数；下一次请求生效。 */
+    fun setTimeoutSeconds(seconds: Int) {
+        val value = seconds.coerceIn(5, 120)
+        if (value == timeoutSeconds) return
+        synchronized(this) {
+            timeoutSeconds = value
+            cachedClient = null
+        }
     }
 
     private fun request(url: String, headers: SessionHeaders, range: String? = null): Request {
+        val effectiveHeaders = if (headers.cookie.isNullOrBlank()) {
+            headers.copy(cookie = CookieStore.storedCookieHeaderFor(url))
+        } else {
+            headers
+        }
         val builder = Request.Builder().url(url)
-        headers.toMap().forEach { (name, value) -> builder.header(name, value) }
+        effectiveHeaders.toMap().forEach { (name, value) -> builder.header(name, value) }
         if (range != null) builder.header("Range", range)
         return builder.get().build()
     }

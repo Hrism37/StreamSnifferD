@@ -3,10 +3,12 @@ package com.streamsnifferd.app.sniff
 import android.webkit.CookieManager
 import com.streamsnifferd.app.common.AppException
 import com.streamsnifferd.app.hls.HlsParser
+import com.streamsnifferd.app.hls.HlsRendition
 import com.streamsnifferd.app.hls.HlsVariant
 import com.streamsnifferd.app.hls.MediaPlaylist
 import com.streamsnifferd.app.hls.ParsedPlaylist
 import com.streamsnifferd.app.net.Http
+import com.streamsnifferd.app.net.CookieStore
 import com.streamsnifferd.app.net.SessionHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,12 +37,15 @@ data class MediaCandidate(
     val headers: SessionHeaders,
     val status: CandidateStatus,
     val variants: List<HlsVariant> = emptyList(),
+    val audioRenditions: List<HlsRendition> = emptyList(),
+    val subtitleRenditions: List<HlsRendition> = emptyList(),
     val media: MediaPlaylist? = null,
     val message: String? = null,
     val manualKeyText: String? = null,
     val source: CandidateSource = CandidateSource.WEBVIEW,
 ) {
     val isDownloadable: Boolean get() = status == CandidateStatus.READY || status == CandidateStatus.MASTER
+    val isLive: Boolean get() = media?.endList == false
 }
 
 /**
@@ -57,7 +62,11 @@ object SnifferCenter {
     private val jobsLock = Any()
 
     fun onPageChanged(url: String?) {
-        if (!url.isNullOrBlank() && url != "about:blank") _pageUrl.value = url
+        if (!url.isNullOrBlank() && url != "about:blank") {
+            _pageUrl.value = url
+            val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+            CookieStore.recordHeader(url, cookie)
+        }
     }
 
     /** WebView 的 shouldInterceptRequest 回调可能在线程池线程，这里只入队和更新 StateFlow。 */
@@ -75,7 +84,8 @@ object SnifferCenter {
             CookieManager.getInstance().getCookie(url)
         } catch (e: Exception) {
             null
-        }
+        }?.takeIf { it.isNotBlank() } ?: CookieStore.storedCookieHeaderFor(url)
+        CookieStore.recordHeader(url, cookie)
         val headers = SessionHeaders(
             userAgent = userAgent?.takeIf { it.isNotBlank() } ?: header("user-agent"),
             referer = header("referer")?.takeIf { it.isNotBlank() } ?: pageUrl,
@@ -110,7 +120,7 @@ object SnifferCenter {
         val headers = SessionHeaders(
             userAgent = userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT,
             referer = referer?.trim()?.takeIf { it.isNotBlank() },
-            cookie = cookie?.trim()?.takeIf { it.isNotBlank() },
+            cookie = cookie?.trim()?.takeIf { it.isNotBlank() } ?: CookieStore.storedCookieHeaderFor(url),
             origin = null,
         )
         insertCandidate(url, headers, manualKeyText?.trim()?.takeIf { it.isNotBlank() }, CandidateSource.MANUAL)
@@ -137,7 +147,14 @@ object SnifferCenter {
                             else -> null
                         }
                         updateCandidate(url) {
-                            it.copy(status = status, variants = master.variants, message = message, media = null)
+                            it.copy(
+                                status = status,
+                                variants = master.variants,
+                                audioRenditions = master.audioRenditions,
+                                subtitleRenditions = master.subtitleRenditions,
+                                message = message,
+                                media = null,
+                            )
                         }
                     }
 
@@ -145,7 +162,14 @@ object SnifferCenter {
                         val media = parsed.media
                         val (status, message) = analyzeMedia(media)
                         updateCandidate(url) {
-                            it.copy(status = status, media = media, message = message, variants = emptyList())
+                            it.copy(
+                                status = status,
+                                media = media,
+                                message = message,
+                                variants = emptyList(),
+                                audioRenditions = emptyList(),
+                                subtitleRenditions = emptyList(),
+                            )
                         }
                     }
                 }
@@ -178,11 +202,9 @@ object SnifferCenter {
         media.hasDrm -> CandidateStatus.UNSUPPORTED to
             (media.drmMessage ?: "检测到 DRM，本工具不下载受 DRM 保护的内容。")
 
-        media.hasMap -> CandidateStatus.UNSUPPORTED to "暂不支持 fMP4（EXT-X-MAP）播放列表。"
-        !media.endList -> CandidateStatus.UNSUPPORTED to
-            "暂不支持直播流（播放列表没有 EXT-X-ENDLIST）；请等直播结束后再解析。"
-
         media.segments.isEmpty() -> CandidateStatus.ERROR to "播放列表里没有分片。"
+        !media.endList -> CandidateStatus.READY to "直播流：下载时会持续录制，可在设置里调整录制时长上限。"
+        media.hasMap -> CandidateStatus.READY to "fMP4（EXT-X-MAP）流，初始化段会与媒体分片合并保存。"
         else -> CandidateStatus.READY to null
     }
 
