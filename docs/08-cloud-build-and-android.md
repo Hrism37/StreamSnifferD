@@ -128,4 +128,6 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 修复：`shouldInterceptRequest` 仅对 m3u8/m3u/mpd/DRM 许可地址进入嗅探；`SnifferCenter.onWebRequest` 同样先做 URL 快筛，播放列表请求优先使用请求头 Cookie 与内存仓库，不在请求线程调用 WebView CookieManager；新增 `onRenderProcessGone` 返回 `true`，清理页面后重建 Activity；浏览器仍是系统 Android System WebView（Chromium 内核），不是自研渲染引擎。
 - UI：移除新标签页里重复的搜索框和搜索引擎按钮，统一使用顶部地址栏（后退/前进/地址/搜索/菜单）；菜单增加搜索引擎切换（百度/必应/Google）；快捷网站保留；主框架网页加载失败显示错误提示。
 - 版本：Android `versionCode = 5` / `versionName = 0.2.2`。
+- 云端验证：Android CI `53093397355`、CI `53093397314` 通过（commit `a7fa292`）；Release `53093587300` 成功（tag `v0.2.2`）。
+- 发布：APK `StreamSnifferD-v0.2.2-android.apk`，`versionName=0.2.2` / `versionCode=5`，SHA-256 `7be075d1b2dfe00be8fb2ff1cdf0c016a3e5fe661bac308aa7773823594a3f8c`，已同步到 `/storage/emulated/0/DSH/StreamSnifferD/`；桌面产物未改代码，仍为 `0.2.0` 文件。
 - 未验证项：真机搜索加载、WebView 渲染崩溃兜底与中文输入法需安装 APK 人工确认。
