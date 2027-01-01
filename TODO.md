@@ -6,12 +6,12 @@
 - [x] Android UI：1DM 风格下载首页、底部/侧边导航、下载列表操作、浏览器页、下载选项弹窗、设置页、浅深色语义配色
 - [x] Android CI `testDebugUnitTest` + `assembleDebug` 通过（run 53076679430，commit de57a4b）
 - [x] Desktop checks/E2E 通过（run 53077034735，commit eb63f16）
-- [ ] tag v0.2.0 云发布产物并核对
-- [ ] 真机验证未做项记录
+- [x] tag v0.2.0 云发布产物并核对（release run 53077605558 全绿；5 平台产物 + APK 已发布；APK 签名/版本/哈希本地核对通过）
+- [x] 真机验证未做项记录（见 PROGRESS.md / README.md「已知边界与未验证项」；实际真机验证仍未执行）
 
 > 这是待办的**唯一持久来源**。DSH 的任务清单（todo_write）只在当前会话内保存，清空对话/新会话会丢失；
 > 每次恢复或开新会话时，先读本文件并把清单同步回 todo_write，完成一项就同步更新这里和 PROGRESS.md。
-> 最后更新：2026-12-27 12:03（+08）
+> 最后更新：2027-01-01 10:50（+08）
 
 ## 进行中：Android 原生版（用户 m03633/m03675 明确要求，按全部设计 Skill）
 

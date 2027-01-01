@@ -13,6 +13,11 @@
 - **Cookie**：JSON 与 Netscape cookie.txt 导入导出；Android 使用私有存储，桌面 0600 权限与预览确认；日志脱敏。Android 外部浏览器不共享 App 内登录会话（系统限制），可用显式 Cookie 导入或剪贴板/手动导入播放列表链接。
 - **界面**：1DM 风格；Android 默认进入下载首页，手机底部「下载 / 浏览器 / 设置」，≥600dp 使用 NavigationRail；桌面六页面 + 托盘/剪贴板/诊断。浅色与深色独立语义配色，空/错误/加载状态完整。
 
+## 下载
+
+- **v0.2.0 云构建测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.0) — Windows x64 NSIS、macOS universal DMG/zip、Linux AppImage/deb、Android APK 与各平台 SHA256SUMS。
+- 该版本尚未完成真机验收；Windows 为自签名证书、macOS 为 ad-hoc 签名且未公证、Linux 未签名，Android APK 使用项目发布密钥签名（非应用商店发布）。
+
 ## 目录
 
 | 路径 | 内容 |
