@@ -62,11 +62,18 @@ object SnifferCenter {
     private val jobsLock = Any()
 
     fun onPageChanged(url: String?) {
-        if (!url.isNullOrBlank() && url != "about:blank") {
-            _pageUrl.value = url
-            val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-            CookieStore.recordHeader(url, cookie)
+        if (url.isNullOrBlank() || url == "about:blank") {
+            _pageUrl.value = null
+            return
         }
+        _pageUrl.value = url
+        val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+        CookieStore.recordHeader(url, cookie)
+    }
+
+    /** 回到浏览器启动页时清空当前页面地址。 */
+    fun clearPage() {
+        _pageUrl.value = null
     }
 
     /** WebView 的 shouldInterceptRequest 回调可能在线程池线程，这里只入队和更新 StateFlow。 */

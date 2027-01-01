@@ -15,15 +15,16 @@
 
 ## 下载
 
-- **v0.2.0 云构建测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.0) — Windows x64 NSIS、macOS universal DMG/zip、Linux AppImage/deb、Android APK 与各平台 SHA256SUMS。
-- 该版本尚未完成真机验收；Windows 为自签名证书、macOS 为 ad-hoc 签名且未公证、Linux 未签名，Android APK 使用项目发布密钥签名（非应用商店发布）。
+- **v0.2.1 云构建测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.1) — 修复 Android「浏览器」页看不到浏览器的问题：地址栏/前进后退/菜单固定在顶部，启动页提供搜索、搜索引擎切换和常用网站，WebView 不再盖住浏览器栏；其余功能与 v0.2.0 相同。包含 Windows x64 NSIS、macOS universal DMG/zip、Linux AppImage/deb、Android APK 与各平台 SHA256SUMS。
+- **v0.2.0 历史测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.0)。
+- 以上版本尚未完成真机验收；Windows 为自签名证书、macOS 为 ad-hoc 签名且未公证、Linux 未签名，Android APK 使用项目发布密钥签名（非应用商店发布）。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
 | `src/`、`tests/`、`scripts/` | 桌面 Electron 主进程、preload、React 渲染层与 Vitest/Playwright 测试 |
-| `android/` | Kotlin + Jetpack Compose 原生 Android 工程（minSdk 26 / targetSdk 34，当前 0.2.0） |
+| `android/` | Kotlin + Jetpack Compose 原生 Android 工程（minSdk 26 / targetSdk 34，当前 0.2.1） |
 | `tools/test-station/` | 本地 HLS 测试站：生成 AES-128/明文/轮换/IV/fMP4/BYTERANGE/主列表/直播/音轨/字幕/DRM 夹具；Express 路由与 hls.js 播放页 |
 | `docs/` | 架构、会话桥接、密钥解密、MVP 计划、测试站、风险合规、UI、云构建与 Android |
 | `.github/workflows/` | `ci.yml` 桌面检查 + 三路 E2E；`android.yml` Android 单测 + debug APK；`release.yml` 双端构建与 GitHub Release |

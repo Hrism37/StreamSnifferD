@@ -51,6 +51,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -64,7 +65,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -103,6 +103,7 @@ fun StreamSnifferAppRoot() {
     val clipboardUrl by ClipboardMonitor.url.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(MainTab.DOWNLOADS) }
+    var searchEngine by remember { mutableStateOf(BrowserSearchEngine.BING) }
     var showImportDialog by remember { mutableStateOf(false) }
     var variantCandidate by remember { mutableStateOf<MediaCandidate?>(null) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
@@ -179,6 +180,14 @@ fun StreamSnifferAppRoot() {
         )
     }
 
+    LaunchedEffect(tab, pageUrl) {
+        webView.visibility = if (tab == MainTab.BROWSER && !pageUrl.isNullOrBlank()) {
+            View.VISIBLE
+        } else {
+            View.INVISIBLE
+        }
+    }
+
     BackHandler {
         when {
             tab == MainTab.BROWSER && fullscreenController.isFullscreen -> fullscreenController.hide()
@@ -199,22 +208,39 @@ fun StreamSnifferAppRoot() {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                TopAppBar(
-                    title = { Text(title) },
-                    actions = {
-                        when (tab) {
-                            MainTab.DOWNLOADS -> TextButton(onClick = { showClearHistoryConfirm = true }) {
-                                Text("清除历史")
+                if (tab == MainTab.BROWSER) {
+                    BrowserTopBar(
+                        webView = webView,
+                        pageUrl = pageUrl,
+                        engine = searchEngine,
+                        canGoBack = canGoBack,
+                        canGoForward = canGoForward,
+                        onGoBack = { webView.goBack() },
+                        onGoForward = { webView.goForward() },
+                        onHome = {
+                            webView.stopLoading()
+                            webView.loadUrl("about:blank")
+                            SnifferCenter.clearPage()
+                        },
+                        onImport = { showImportDialog = true },
+                        onClearCandidates = {
+                            SnifferCenter.clear()
+                            showMessage("已清空嗅探结果。")
+                        },
+                        onMessage = ::showMessage,
+                    )
+                } else {
+                    TopAppBar(
+                        title = { Text(title) },
+                        actions = {
+                            if (tab == MainTab.DOWNLOADS) {
+                                TextButton(onClick = { showClearHistoryConfirm = true }) {
+                                    Text("清除历史")
+                                }
                             }
-
-                            MainTab.BROWSER -> TextButton(onClick = { showImportDialog = true }) {
-                                Text("手动导入")
-                            }
-
-                            MainTab.SETTINGS -> Unit
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             },
             bottomBar = {
                 if (!expanded) {
@@ -250,7 +276,6 @@ fun StreamSnifferAppRoot() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = if (tab == MainTab.BROWSER) 1f else 0f }
                             .then(
                                 if (tab == MainTab.BROWSER) {
                                     Modifier
@@ -271,11 +296,8 @@ fun StreamSnifferAppRoot() {
                             webView = webView,
                             candidates = candidates,
                             pageUrl = pageUrl,
-                            enabled = tab == MainTab.BROWSER,
-                            canGoBack = canGoBack,
-                            canGoForward = canGoForward,
-                            onGoBack = { webView.goBack() },
-                            onGoForward = { webView.goForward() },
+                            searchEngine = searchEngine,
+                            onSearchEngineChange = { searchEngine = it },
                             onDownload = { candidate ->
                                 if (candidate.variants.isEmpty() &&
                                     candidate.audioRenditions.isEmpty() &&
@@ -289,15 +311,19 @@ fun StreamSnifferAppRoot() {
                             onMessage = ::showMessage,
                         )
                     }
-                    when (tab) {
-                        MainTab.DOWNLOADS -> DownloadsScreen(
-                            tasks = tasks,
-                            onMessage = ::showMessage,
-                            onOpenBrowser = { tab = MainTab.BROWSER },
-                        )
+                    if (tab != MainTab.BROWSER) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                            when (tab) {
+                                MainTab.DOWNLOADS -> DownloadsScreen(
+                                    tasks = tasks,
+                                    onMessage = ::showMessage,
+                                    onOpenBrowser = { tab = MainTab.BROWSER },
+                                )
 
-                        MainTab.SETTINGS -> SettingsScreen(onMessage = ::showMessage)
-                        MainTab.BROWSER -> Unit
+                                MainTab.SETTINGS -> SettingsScreen(onMessage = ::showMessage)
+                                MainTab.BROWSER -> Unit
+                            }
+                        }
                     }
                 }
             }
@@ -379,6 +405,7 @@ private fun createSnifferWebView(
     onHideFullscreen: () -> Unit,
 ): WebView =
     WebView(context).apply {
+        visibility = View.INVISIBLE
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true

@@ -111,3 +111,11 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - Android UI：改为 1DM 风格下载首页优先，底部/侧边导航为「下载 / 浏览器 / 设置」；下载页列表化并显示状态、进度、速度、ETA、格式、直播、音轨/字幕分享；浏览器页保留常驻 WebView，新增剪贴板/手动导入、外部浏览器菜单与可折叠嗅探面板；下载选项弹窗支持清晰度、音轨、字幕选择；设置页支持并发/重试/超时/直播上限、Cookie 导入（文本/文件）/导出/清除、隐私与历史；浅深色独立语义配色，触控目标≥48dp，宽屏内容限宽约 720dp。
 - 版本：桌面 `package.json` 与 Android `versionName` 升至 `0.2.0`（Android `versionCode = 3`）。
 - 未验证项：未在本地编译/运行 Android；真机 WebView 嗅探、MediaStore 导出、分享、直播录制与文件播放需安装 APK 后人工确认；Windows/macOS 安装启动仍需真实机器验证；CI 仅验证编译、测试与 Linux 15 秒 smoke。
+
+## 8. 2027-01-01 Android 浏览器页修复（0.2.1）
+
+- 问题：Android「浏览器」页在真机上只看到空白内容/空状态提示，看不到地址栏和导航。原实现把 WebView 与工具栏放在带 `graphicsLayer` 的同一浏览器组合中，启动页也仅覆盖在空白 WebView 之上，容易互相遮挡。
+- 修复：`StreamSnifferAppRoot` 去掉 `graphicsLayer`；浏览器标签页顶部改由 Scaffold `topBar` 承载 `BrowserTopBar`（地址栏、前往、前进/后退、菜单：刷新/回到首页/手动导入/清空嗅探结果/外部浏览器）；切到其他标签页时用不透明 `Surface` 覆盖，并以 `INVISIBLE` 保留 WebView 登录/播放状态；`SniffScreen` 始终保留 WebView 组合，但在 `pageUrl` 为空时隐藏 WebView 并显示 `BrowserStartPage`（搜索、搜索引擎切换、常用网站）；`SnifferCenter` 新增 `clearPage()` 并在 `about:blank` 时清空页面地址。
+- 版本：Android `versionCode = 4` / `versionName = 0.2.1`。
+- 单测：新增 `BrowserSearchTest`，覆盖空白输入、http/https/about、域名/IP/localhost 自动补 https，以及中英文搜索词按所选搜索引擎编码。
+- 未验证项：真机 WebView 显示、键盘与导航栏层级需安装 APK 人工确认。
