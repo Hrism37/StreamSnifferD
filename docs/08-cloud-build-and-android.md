@@ -118,4 +118,5 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 修复：`StreamSnifferAppRoot` 去掉 `graphicsLayer`；浏览器标签页顶部改由 Scaffold `topBar` 承载 `BrowserTopBar`（地址栏、前往、前进/后退、菜单：刷新/回到首页/手动导入/清空嗅探结果/外部浏览器）；切到其他标签页时用不透明 `Surface` 覆盖，并以 `INVISIBLE` 保留 WebView 登录/播放状态；`SniffScreen` 始终保留 WebView 组合，但在 `pageUrl` 为空时隐藏 WebView 并显示 `BrowserStartPage`（搜索、搜索引擎切换、常用网站）；`SnifferCenter` 新增 `clearPage()` 并在 `about:blank` 时清空页面地址。
 - 版本：Android `versionCode = 4` / `versionName = 0.2.1`。
 - 单测：新增 `BrowserSearchTest`，覆盖空白输入、http/https/about、域名/IP/localhost 自动补 https，以及中英文搜索词按所选搜索引擎编码。
+- 云端验证：Android CI run `53088497281`、CI run `53088497270`（commit `16ac629`）通过；`testDebugUnitTest` + `assembleDebug` 成功，桌面检查与三路 E2E 通过。
 - 未验证项：真机 WebView 显示、键盘与导航栏层级需安装 APK 人工确认。
