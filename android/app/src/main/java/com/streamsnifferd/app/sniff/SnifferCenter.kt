@@ -85,13 +85,12 @@ object SnifferCenter {
         userAgent: String?,
     ) {
         if (!method.equals("GET", ignoreCase = true)) return
+        // 普通网页资源直接放过：不要在 WebView 的请求线程里做 Cookie/落盘等耗时操作。
+        if (!isInterestingRequest(url)) return
         fun header(name: String): String? =
             requestHeaders.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
-        val cookie = try {
-            CookieManager.getInstance().getCookie(url)
-        } catch (e: Exception) {
-            null
-        }?.takeIf { it.isNotBlank() } ?: CookieStore.storedCookieHeaderFor(url)
+        val cookie = header("cookie")?.takeIf { it.isNotBlank() }
+            ?: CookieStore.storedCookieHeaderFor(url)
         CookieStore.recordHeader(url, cookie)
         val headers = SessionHeaders(
             userAgent = userAgent?.takeIf { it.isNotBlank() } ?: header("user-agent"),
@@ -275,6 +274,9 @@ object SnifferCenter {
         return lower.contains("license") || lower.contains("widevine") ||
             lower.contains("playready") || lower.contains("fairplay")
     }
+
+    fun isInterestingRequest(url: String): Boolean =
+        isPlaylistUrl(url) || isDashUrl(url) || isLicenseUrl(url)
 
     private fun titleFor(url: String): String {
         val path = url.substringBefore('?').substringBefore('#')

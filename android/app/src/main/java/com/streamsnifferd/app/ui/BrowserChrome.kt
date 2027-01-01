@@ -28,7 +28,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +63,7 @@ fun BrowserTopBar(
     onGoBack: () -> Unit,
     onGoForward: () -> Unit,
     onHome: () -> Unit,
+    onEngineChange: (BrowserSearchEngine) -> Unit,
     onImport: () -> Unit,
     onClearCandidates: () -> Unit,
     onMessage: (String) -> Unit,
@@ -133,12 +133,10 @@ fun BrowserTopBar(
                 ),
                 keyboardActions = KeyboardActions(onGo = { openAddress() }),
             )
-            FilledTonalButton(
+            IconButton(
                 onClick = { openAddress() },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.height(48.dp),
             ) {
-                Text("前往", maxLines = 1)
+                Icon(Icons.Default.Search, contentDescription = "搜索或前往")
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -161,6 +159,14 @@ fun BrowserTopBar(
                         onClick = {
                             menuOpen = false
                             onHome()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("搜索引擎：${engine.label}") },
+                        onClick = {
+                            menuOpen = false
+                            val engines = BrowserSearchEngine.entries
+                            onEngineChange(engines[(engine.ordinal + 1) % engines.size])
                         },
                     )
                     DropdownMenuItem(
@@ -209,31 +215,12 @@ fun BrowserTopBar(
     }
 }
 
-/**
- * 内置浏览器启动页：只在 pageUrl 为空时显示，盖在 WebView 之上（Compose 在 AndroidView 之后绘制）。
- */
+/** 新标签页：只在 pageUrl 为空时显示，地址/搜索统一使用顶部的浏览器地址栏。 */
 @Composable
 fun BrowserStartPage(
     webView: WebView,
-    engine: BrowserSearchEngine,
-    onEngineChange: (BrowserSearchEngine) -> Unit,
-    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val focusManager = LocalFocusManager.current
-    var query by rememberSaveable { mutableStateOf("") }
-
-    fun submit() {
-        val url = resolveBrowserInput(query, engine)
-        if (url == null) {
-            onMessage("请输入网址或搜索内容")
-            return
-        }
-        focusManager.clearFocus()
-        query = ""
-        webView.loadUrl(url)
-    }
-
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -247,62 +234,16 @@ fun BrowserStartPage(
             ) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "内置浏览器",
+                    text = "新标签页",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "输入网址或搜索内容，打开视频页面并开始播放后即可嗅探 m3u8。",
+                    text = "在顶部地址栏输入网址或搜索内容；打开视频页面并开始播放后即可嗅探 m3u8。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("搜索或输入网址") },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(onClick = { submit() }) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = "打开")
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Go,
-                    ),
-                    keyboardActions = KeyboardActions(onGo = { submit() }),
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("默认搜索引擎", style = MaterialTheme.typography.labelLarge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BrowserSearchEngine.entries.forEach { candidate ->
-                            val selected = candidate == engine
-                            val padding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            if (selected) {
-                                FilledTonalButton(
-                                    onClick = { onEngineChange(candidate) },
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                    contentPadding = padding,
-                                ) { Text(candidate.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            } else {
-                                OutlinedButton(
-                                    onClick = { onEngineChange(candidate) },
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                    contentPadding = padding,
-                                ) { Text(candidate.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            }
-                        }
-                    }
-                }
                 Text(
                     text = "常用网站",
                     style = MaterialTheme.typography.titleSmall,

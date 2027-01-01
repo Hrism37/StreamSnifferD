@@ -43,10 +43,7 @@ fun SniffScreen(
     webView: WebView,
     candidates: List<MediaCandidate>,
     pageUrl: String?,
-    searchEngine: BrowserSearchEngine,
-    onSearchEngineChange: (BrowserSearchEngine) -> Unit,
     onDownload: (MediaCandidate) -> Unit,
-    onMessage: (String) -> Unit,
 ) {
     var panelExpanded by rememberSaveable { mutableStateOf(true) }
 
@@ -54,13 +51,7 @@ fun SniffScreen(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
             if (pageUrl.isNullOrBlank()) {
-                BrowserStartPage(
-                    webView = webView,
-                    engine = searchEngine,
-                    onEngineChange = onSearchEngineChange,
-                    onMessage = onMessage,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                BrowserStartPage(webView = webView, modifier = Modifier.fillMaxSize())
             }
         }
 

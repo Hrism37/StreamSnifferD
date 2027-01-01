@@ -121,3 +121,11 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 云端验证：Android CI run `53088497281`、CI run `53088497270`（commit `16ac629`）通过；`testDebugUnitTest` + `assembleDebug` 成功，桌面检查与三路 E2E 通过。
 - 发布：tag `v0.2.1`（commit `dd1abf7`）的 Release run `53088870694` 成功；Android APK `StreamSnifferD-v0.2.1-android.apk` 为 `0.2.1` / `versionCode 4`，SHA-256 `2b6154722372fd57ca399ba79a2d9a251adcd6834a6c160bdc24f0293f4ef9e1`，已同步到手机交付目录。桌面产物未改代码，仍为 `0.2.0` 文件。
 - 未验证项：真机 WebView 显示、键盘与导航栏层级需安装 APK 人工确认。
+
+## 9. 2027-01-01 Android 浏览器搜索崩溃修复（0.2.2）
+
+- 问题：真机反馈点搜索/打开网页时 App 直接退出，无法返回网页内容。定位到 WebView 的 `shouldInterceptRequest` 会对每个普通资源请求调用 `SnifferCenter.onWebRequest`（同步取 Cookie、写 CookieStore），阻塞 WebView 网络线程；同时未处理 WebView 渲染进程崩溃，默认行为会结束宿主 App。
+- 修复：`shouldInterceptRequest` 仅对 m3u8/m3u/mpd/DRM 许可地址进入嗅探；`SnifferCenter.onWebRequest` 同样先做 URL 快筛，播放列表请求优先使用请求头 Cookie 与内存仓库，不在请求线程调用 WebView CookieManager；新增 `onRenderProcessGone` 返回 `true`，清理页面后重建 Activity；浏览器仍是系统 Android System WebView（Chromium 内核），不是自研渲染引擎。
+- UI：移除新标签页里重复的搜索框和搜索引擎按钮，统一使用顶部地址栏（后退/前进/地址/搜索/菜单）；菜单增加搜索引擎切换（百度/必应/Google）；快捷网站保留；主框架网页加载失败显示错误提示。
+- 版本：Android `versionCode = 5` / `versionName = 0.2.2`。
+- 未验证项：真机搜索加载、WebView 渲染崩溃兜底与中文输入法需安装 APK 人工确认。

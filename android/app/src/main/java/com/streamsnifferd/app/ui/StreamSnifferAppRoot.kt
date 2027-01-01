@@ -10,8 +10,10 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebChromeClient.CustomViewCallback
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -177,6 +179,7 @@ fun StreamSnifferAppRoot() {
             },
             onShowFullscreen = { view, callback -> fullscreenController.show(view, callback) },
             onHideFullscreen = { fullscreenController.hide() },
+            onMessage = ::showMessage,
         )
     }
 
@@ -222,6 +225,7 @@ fun StreamSnifferAppRoot() {
                             webView.loadUrl("about:blank")
                             SnifferCenter.clearPage()
                         },
+                        onEngineChange = { searchEngine = it },
                         onImport = { showImportDialog = true },
                         onClearCandidates = {
                             SnifferCenter.clear()
@@ -296,8 +300,6 @@ fun StreamSnifferAppRoot() {
                             webView = webView,
                             candidates = candidates,
                             pageUrl = pageUrl,
-                            searchEngine = searchEngine,
-                            onSearchEngineChange = { searchEngine = it },
                             onDownload = { candidate ->
                                 if (candidate.variants.isEmpty() &&
                                     candidate.audioRenditions.isEmpty() &&
@@ -308,7 +310,6 @@ fun StreamSnifferAppRoot() {
                                     variantCandidate = candidate
                                 }
                             },
-                            onMessage = ::showMessage,
                         )
                     }
                     if (tab != MainTab.BROWSER) {
@@ -403,6 +404,7 @@ private fun createSnifferWebView(
     onNavigationState: (Boolean, Boolean) -> Unit,
     onShowFullscreen: (View, CustomViewCallback?) -> Unit,
     onHideFullscreen: () -> Unit,
+    onMessage: (String) -> Unit,
 ): WebView =
     WebView(context).apply {
         visibility = View.INVISIBLE
@@ -411,6 +413,9 @@ private fun createSnifferWebView(
         settings.databaseEnabled = true
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         CookieManager.getInstance().setAcceptCookie(true)
@@ -418,15 +423,26 @@ private fun createSnifferWebView(
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 request ?: return null
+                val url = request.url?.toString() ?: return null
+                if (!SnifferCenter.isInterestingRequest(url)) return null
                 val headers: Map<String, String> = request.requestHeaders ?: emptyMap()
                 SnifferCenter.onWebRequest(
-                    url = request.url.toString(),
+                    url = url,
                     method = request.method ?: "GET",
                     requestHeaders = headers,
                     pageUrl = SnifferCenter.pageUrl.value,
                     userAgent = settings.userAgentString,
                 )
                 return null
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                // WebView 渲染进程崩溃时默认会结束 App；这里清理并重建界面，回到新标签页。
+                (view?.parent as? ViewGroup)?.removeView(view)
+                view?.destroy()
+                SnifferCenter.clearPage()
+                (context as? Activity)?.recreate()
+                return true
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -437,6 +453,16 @@ private fun createSnifferWebView(
             override fun onPageFinished(view: WebView?, url: String?) {
                 SnifferCenter.onPageChanged(url)
                 onNavigationState(view?.canGoBack() == true, view?.canGoForward() == true)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                if (request?.isForMainFrame == true) {
+                    onMessage("网页加载失败：${error?.description ?: "网络错误"}")
+                }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
