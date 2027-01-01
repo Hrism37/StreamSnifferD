@@ -119,4 +119,5 @@ gh run view <run-id> --repo Hrism37/StreamSnifferD --log-failed
 - 版本：Android `versionCode = 4` / `versionName = 0.2.1`。
 - 单测：新增 `BrowserSearchTest`，覆盖空白输入、http/https/about、域名/IP/localhost 自动补 https，以及中英文搜索词按所选搜索引擎编码。
 - 云端验证：Android CI run `53088497281`、CI run `53088497270`（commit `16ac629`）通过；`testDebugUnitTest` + `assembleDebug` 成功，桌面检查与三路 E2E 通过。
+- 发布：tag `v0.2.1`（commit `dd1abf7`）的 Release run `53088870694` 成功；Android APK `StreamSnifferD-v0.2.1-android.apk` 为 `0.2.1` / `versionCode 4`，SHA-256 `2b6154722372fd57ca399ba79a2d9a251adcd6834a6c160bdc24f0293f4ef9e1`，已同步到手机交付目录。桌面产物未改代码，仍为 `0.2.0` 文件。
 - 未验证项：真机 WebView 显示、键盘与导航栏层级需安装 APK 人工确认。

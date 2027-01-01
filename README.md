@@ -15,7 +15,7 @@
 
 ## 下载
 
-- **v0.2.1 云构建测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.1) — 修复 Android「浏览器」页看不到浏览器的问题：地址栏/前进后退/菜单固定在顶部，启动页提供搜索、搜索引擎切换和常用网站，WebView 不再盖住浏览器栏；其余功能与 v0.2.0 相同。包含 Windows x64 NSIS、macOS universal DMG/zip、Linux AppImage/deb、Android APK 与各平台 SHA256SUMS。
+- **v0.2.1 云构建测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.1) — 修复 Android「浏览器」页看不到浏览器的问题：地址栏/前进后退/菜单固定在顶部，启动页提供搜索、搜索引擎切换和常用网站，WebView 不再盖住浏览器栏；其余功能与 v0.2.0 相同。Android APK 版本为 `0.2.1`（`versionCode 4`）；同 Release 中的桌面包未重新改版，仍是 `0.2.0` 文件（Windows x64 NSIS、macOS universal DMG/zip、Linux AppImage/deb），附各平台 SHA256SUMS。
 - **v0.2.0 历史测试包**：[GitHub Releases](https://github.com/Hrism37/StreamSnifferD/releases/tag/v0.2.0)。
 - 以上版本尚未完成真机验收；Windows 为自签名证书、macOS 为 ad-hoc 签名且未公证、Linux 未签名，Android APK 使用项目发布密钥签名（非应用商店发布）。
 
